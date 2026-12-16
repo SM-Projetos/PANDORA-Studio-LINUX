@@ -3,6 +3,7 @@
 """Fundação do port para Linux (Etapa 2): detecção de sistema, venv, HWAccel e a conta de núcleos
 sem psutil. Só biblioteca padrão — roda em qualquer Python, com ou sem as dependências do estúdio."""
 import os
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -45,6 +46,43 @@ class TestNucleosSemPsutil(unittest.TestCase):
 
     def test_afinidade_degrada_para_frase_existente(self):
         self.assertIsInstance(afinidade_atual(), str)  # real no Windows; "não lida" sem psutil, nunca inventada
+
+
+class TestMotorHtmlNoLinux(unittest.TestCase):
+    """Resolução de executáveis com arquivos sintéticos — sem baixar nem executar navegador."""
+
+    def test_chrome_encontra_headless_shell_linux64(self):
+        from pandora.nucleo.motion import motor_html
+
+        with tempfile.TemporaryDirectory() as d:
+            exe = (Path(d) / "ms-playwright" / "chromium_headless_shell-1255" /
+                   "chrome-headless-shell-linux64" / "chrome-headless-shell")
+            exe.parent.mkdir(parents=True)
+            exe.write_text("binário sintético")
+            with mock.patch.object(motor_html, "RUNTIME", Path(d)), \
+                 mock.patch.object(motor_html, "cfg", return_value={}), \
+                 mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(Path(d) / "cache")}):
+                self.assertEqual(motor_html.chrome(), str(exe))
+
+    def test_node_encontra_bin_do_runtime_no_linux(self):
+        from pandora.nucleo.motion import motor_html
+
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "node" / "bin" / "node"
+            exe.parent.mkdir(parents=True)
+            exe.write_text("binário sintético")
+            with mock.patch.object(motor_html, "RUNTIME", Path(d)), \
+                 mock.patch.object(motor_html, "cfg", return_value={}), \
+                 mock.patch("shutil.which", return_value=None):
+                self.assertEqual(motor_html.node(), str(exe))
+
+    def test_mjs_sem_d3d11_forcado_no_linux_e_sem_no_sandbox(self):
+        raiz = Path(__file__).resolve().parents[1] / "motor_html"
+        for nome in ("render.mjs", "animado.mjs"):
+            texto = (raiz / nome).read_text(encoding="utf-8")
+            self.assertIn('so !== "linux"', texto, nome)
+            self.assertIn("--use-angle=d3d11", texto, nome)  # Windows preservado
+            self.assertNotIn("--no-sandbox", texto, nome)  # nunca desarma a segurança
 
 
 class TestJanelaNoLinux(unittest.TestCase):

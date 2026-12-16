@@ -61,7 +61,8 @@ const num = x => (x == null || x === "" ? null : +x);
 try {
   const perfil = criarPerfil();  // na pasta de dados do PANDORA, nunca na temporária do Windows
   nav = await puppeteer.launch({ userDataDir: perfil, executablePath: local.chrome, headless: true, protocolTimeout: 0,
-    args: ["--use-angle=d3d11", "--enable-gpu-rasterization", "--ignore-gpu-blocklist", "--enable-zero-copy",
+    // Mesma regra de render.mjs: d3d11 só no Windows (local.so ausente = trabalho antigo do Windows).
+    args: [...(local.so !== "linux" ? ["--use-angle=d3d11"] : []), "--enable-gpu-rasterization", "--ignore-gpu-blocklist", "--enable-zero-copy",
            "--force-device-scale-factor=1", "--hide-scrollbars", "--mute-audio", "--window-size=1920,1080"] }).finally(() => apagarNoFim(perfil));
   const pg = await nav.newPage();
   const logs = [];

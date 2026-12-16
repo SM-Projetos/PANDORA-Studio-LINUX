@@ -4,7 +4,7 @@ Documento de rastreamento exigido por `AGENTS-PORT-LINUX.md` (§4, passo 6).
 Regra: um nível de teste (§9 do guia) só é “aprovado” com execução observada.
 O que não foi executado fica **pendente**, nunca aprovado.
 
-- **Última atualização:** 2026-12-16 — Etapas 1 (auditoria), 2a (compatibilidade) e 3 (inicialização Linux) concluídas.
+- **Última atualização:** 2026-12-16 — Etapas 1 (auditoria), 2 (compatibilidade), 3 (inicialização) e 4 (interface/motor HTML — parcial) concluídas.
 - **Versão auditada:** PANDORA Gratuito 1.1.2 (`VERSAO.txt`), branch `main`.
 - **Classificação usada (§4.5):** `Windows` = exclusivo do Windows · `Multi` = multiplataforma ·
   `Linux OK?` = dependência que pode ter suporte Linux, a confirmar · `Adaptar` = exige substituição/adaptação.
@@ -65,8 +65,27 @@ Tudo em `PANDORA_DADOS=/tmp/opencode/audit/dados` — **nenhum dado do usuário 
 | Bind | Código fixo em `127.0.0.1` (`ThreadingHTTPServer(("127.0.0.1", PORTA))`); não foi possível confirmar por `ss`/`netstat` **neste sandbox** (Ferramentas ausentes) — registrado como pendente de confirmação |
 | `abrir_janela` no Linux | Nenhum Chromium no PATH do sandbox → `webbrowser.open` (via `xdg-open`); ramo `--app=` testado por mock. Sem abertura visual real (pendente Nível 2) |
 
+### Etapa 4 — interface e motor HTML (parcial)
+
+Tudo baixado/instalado em `/tmp/opencode/audit` (sem `sudo`, sem tocar no sistema).
+
+| Verificação | Resultado observado |
+|---|---|
+| Node.js 22.24.0 (`nodejs.org/dist`) | ✅ SHA-256 conferido por `SHASUMS256.txt`; `node -v`/`npm -v` OK |
+| `playwright-core 1.65.1` + `puppeteer-core` | ✅ `npm install` no cópia isolada do motor |
+| Chrome Headless Shell 159.0.8154.6 (revisão 1255, origem Playwright) | ✅ baixado em `/tmp`, `--version` executa, `ldd` sem bibliotecas faltando |
+| Padrão `chrome-headless-shell-linux64/chrome-headless-shell` | ✅ **confirmado** pelo download real (antes era hipótese na `plataforma.py`) |
+| Build React (cópia de `interface/` + `oraculo/`) | ✅ `npm run build` ok em 0,6 s (aviso de chunk >500 kB, preexistente) |
+| Compilado distribuído × gerado | Lista de arquivos idêntica; `index-*.js` e `index-*.css` com **mesmo SHA-256**; só `index.html` difere por CRLF→LF (sem mudança funcional) |
+| Captura de quadros com o Chrome | ❌ **pendente**: o navegador não inicia neste sandbox (`No usable sandbox!` — user namespaces bloqueados pelo Flatpak). **Não** usei `--no-sandbox` (§8: não desarmar mecanismos de segurança). Repetir no host/CachyOS |
+| `chrome()` no Linux | Adaptado: padrões linux64, `~/.cache/ms-playwright` / `XDG_CACHE_HOME`; teste com arquivo sintético ✅ |
+| `node()` no Linux | Adaptado: `runtime/node/bin/node` + `PATH`; teste com arquivo sintético ✅ |
+| Args dos `.mjs` | `--use-angle=d3d11` só quando `so !== "linux"`; trabalho antigo preservado; nenhum `--no-sandbox` ✅ |
+| `testes.test_plataforma` | **14 testes ✅** (inclui resolução do motor e leitura dos `.mjs`) |
+
 **Níveis do §9:** **Nível 1 aprovado** (importação, caminhos, config, subida/encerramento do servidor, porta e instância duplicada — todos executados e observados).
-Nível 4 (NVENC) = parcial (encoder OK; PyTorch CUDA pendente). Níveis 2, 3, 5 = pendentes.
+**Nível 2 parcial** (build e compilado conferidos; abertura visual pendente). **Nível 3 pendente** (captura de quadros, áudio, exportação curta).
+Nível 4 (NVENC) = parcial (encoder OK; PyTorch CUDA pendente). Nível 5 = pendente.
 
 ## 3. Inventário de dependências
 
@@ -97,12 +116,12 @@ Nível 4 (NVENC) = parcial (encoder OK; PyTorch CUDA pendente). Níveis 2, 3, 5 
 | Janela no navegador | `pandora/nucleo/servidor/web.py` (`abrir_janela`), `plataforma.nomes_navegador_app` | Candidatos só `C:\…\brave.exe/msedge.exe/chrome.exe` + `%LOCALAPPDATA%`; `GetSystemMetrics` protegido por `try/except` (cai para 1500×1080) ✅ degradação parcial | **Feito (Etapa 3):** ramo Windows intacto; Linux procura Chromium no `PATH` (`--app=`) e cai para `webbrowser.open`. 2 testes com mock ✅; abertura visual segue pendente | Nível 2: abrir de verdade num desktop Linux | Implementado; teste visual pendente |
 | Entrada/lançador | `PANDORA.pyw`, `ABRIR_*.bat`, `INSTALAR_PANDORA.bat` | `ctypes.windll.user32.MessageBoxW` em `avisar()`, `.venv/Scripts/python.exe`, `creationflags` literal, conceito `pythonw`. **Não executado no Linux**; o caminho portável é `python -m pandora web --sem-navegador` (✅ testado) | `plataforma.python_do_venv()` já calcula `.venv/bin/python` (testado). Lançador `.sh`/`.desktop` na Etapa 9, chamando o módulo com log em arquivo e erro em texto — sem MessageBox | Nível 1: ✅ instância única + porta 4330 (servidor real) | Caminho Python ✅; launchers Windows preservados, Linux pendente (Etapa 9) |
 | Servidor/porta | `pandora/nucleo/servidor/web.py`, `porta.py` | Nenhum estrutural: stdlib `ThreadingHTTPServer`, só `127.0.0.1`, faixa 4330–4339, credencial local, `e_minha()` portável | Mantido sem alteração | **Nível 1 executado:** subir, `/api/versao` (200/401/403), `/api/projetos`, `/api/desligar`, instância duplicada ✅ | ✅ aprovado (Etapa 3) |
-| Motor HTML (Chrome/Node) | `pandora/nucleo/motion/motor_html.py:118-140`, `motor_html/render.mjs`, `animado.mjs` | `chrome()`: glob `chrome-headless-shell-win64/*.exe` + `%LOCALAPPDATA%`. `node()`: `runtime/node/node.exe` + `C:\Program Files\nodejs\node.exe`. `animado.mjs` exige aceleração ANGLE **d3d11** (Windows) | Linux: `chrome-headless-shell-linux64`, `node` do `PATH`/`runtime/node/bin/node`; `animado.mjs` no Linux exigirá GL/EGL ou falhará explicitamente (`SEM_CODIFICADOR_DA_PLACA` já é erro claro) | Nível 3: captura de quadros headless no Linux | Não iniciado (Etapa 4) |
-| Interface web | `interface/` (React/Vite), `pandora/web/nova/` (compilado) | Nenhum estrutural conhecido; compilado é distribuído pronto | Build só é preciso ao alterar a tela; conferir que compilado = fonte | Nível 2: build + servir + API | Pendente (sem Node aqui) |
+| Motor HTML (Chrome/Node) | `pandora/nucleo/motion/motor_html.py`, `motor_html/render.mjs`, `animado.mjs` | `chrome()`: glob win64 + `%LOCALAPPDATA%`. `node()`: `node.exe` + `C:\Program Files`. `d3d11` fixo nos `.mjs` | **Feito (Etapa 4):** resolução por SO via `plataforma.py` (linux64 confirmado); `so` no job.json; d3d11 só no Windows. **Bloqueio de ambiente:** Chrome não inicia no sandbox (sem user namespaces), sem `--no-sandbox` por §8 | Nível 3: captura de quadros no host Linux | Código adaptado e testado; captura pendente ( ambiente ) |
+| Interface web | `interface/` (React/Vite), `oraculo/web/`, `pandora/web/nova/` (compilado) | Nenhum estrutural: o build depende de `oraculo/web/*.js` por caminho relativo (copiar só `interface/` quebra — artefato do isolamento, não bug) | Build em cópia isolada com Node 22.24.0; JS/CSS idênticos ao distribuído; `index.html` só muda CRLF→LF | Nível 2: build ✅; servir + API ✅ (Etapa 3) | Build aprovado; abertura visual pendente |
 | Instalador/diagnóstico | `instalador/*.ps1`, `*.bat`, `diagnosticar.ps1`, `problemas_conhecidos.json` | PowerShell/Windows em tudo; `baixar_modelos.py` referencia `.exe` | Preservar Windows. Linux: diagnóstico **somente leitura** primeiro (§7.1), depois venv isolada, sem `sudo pip` | Diagnóstico roda e imprime matriz GPU/encoder | Parcial: **venv isolada validada** ✅ (Etapa 3); diagnóstico/script Linux segue na Etapa 9 |
 | PC fraco (CPU) | `pandora/nucleo/pc_fraco.py`, `util.py:180-207` | A trava principal é Job Object (Windows); fora dele o limite vira no-op silencioso no Linux — **não pode** virar “sucesso falso” (§6 fallback explícito) | `os.sched_setaffinity`/`nice` quando disponível, com aviso no registro; limites documentados | Medir teto aplicado no Linux | Não iniciado (Etapas 2/6) |
 | Atualização | `pandora/nucleo/atualizacao.py`, `ATUALIZAR_PANDORA.bat` | Referências a `.bat` | `git pull` portável; resto na Etapa 9 | Atualizar cópia de teste sem tocar em dados | Não iniciado |
-| Testes | `testes/__init__.py`, `test_placa.py`, `test_separacao.py`, `test_plataforma.py` | `__init__` quebrava no Linux sem `psutil` (corrigido na 2a); `test_separacao` ao vivo falhava por `PIL` (venv criada na Etapa 3) | `test_plataforma.py`: **11 testes ✅** (downloads sem `winreg`, janela no Linux). `auditar_separacao.py --sem-servidor`: 7/7 ✅. `testes.test_separacao` **ao vivo: ✅ com a venv** (2026-12-16) — antes falhava, sem mascarar nada | Suíte completa com a venv (Etapa 3/4) | Nível 1 ✅; `test_placa.py` segue pendente de GPU/worker real |
+| Testes | `testes/__init__.py`, `test_placa.py`, `test_separacao.py`, `test_plataforma.py` | `__init__` quebrava no Linux sem `psutil` (corrigido na 2a); `test_separacao` ao vivo falhava por `PIL` (venv criada na Etapa 3) | `test_plataforma.py`: **14 testes ✅** (downloads sem `winreg`, janela, resolução de Chrome/Node, args dos `.mjs`). `auditar_separacao.py --sem-servidor`: 7/7 ✅. `testes.test_separacao` **ao vivo: ✅ com a venv** — antes falhava, sem mascarar nada | Suíte completa com a venv | Nível 1 ✅; `test_placa.py` e captura seguem pendentes |
 
 ## 5. Ordem de execução e próximo passo
 
@@ -112,7 +131,7 @@ Nível 4 (NVENC) = parcial (encoder OK; PyTorch CUDA pendente). Níveis 2, 3, 5 
 3. ✅ **Etapa 3 — Inicialização Linux**: venv isolada, servidor real em `127.0.0.1`, API com
    credencial, instância duplicada, navegador padrão/`--app=`. Nível 1 aprovado.
    **Pendente:** launchers `.sh`/`.desktop` (Etapa 9) e bind confirmado por ferramenta de rede.
-4. ⬜ Etapa 4 — Interface e motor HTML. ⬜ Etapa 5 — Áudio/FFmpeg/downloads.
+4. 🔄 Etapa 4 — Interface e motor HTML: build ✅, compilado conferido ✅, resolução de Chrome/Node ✅; **captura pendente** (Chrome não abre neste sandbox — repetir no host, sem desarmar segurança). Depois: Etapa 5 — Áudio/FFmpeg/downloads.
 5. ⬜ Etapa 6 — GPU NVIDIA (CUDA + NVENC ponta a ponta). ⬜ Etapa 7 — AMD/Intel (VA-API, hardware real).
 6. ⬜ Etapa 8 — Fluxo completo. ⬜ Etapa 9 — Instalador `.desktop`/empacotamento.
 7. ⬜ Etapa 10 — Matriz de compatibilidade final.

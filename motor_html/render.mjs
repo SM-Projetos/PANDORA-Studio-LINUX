@@ -55,7 +55,9 @@ const navegador = await puppeteer.launch({
   // C03 (Beta, Chrome 158): com 300 s fixos, uma pintura que nunca vinha segurava 345 s antes do caminho de sempre.
   // Teto curto (30 s); a gravação rápida da cena inteira é uma chamada só, então cresce com a maior cena (0,2 s por quadro)
   executablePath: job.chrome, headless: true, protocolTimeout: Math.max(30000, ...job.cenas.map(c => (c.quadros || 0) * 200)),
-  args: ["--use-angle=d3d11", "--enable-gpu-rasterization", "--ignore-gpu-blocklist", "--enable-zero-copy",
+  // d3d11 é o ANGLE do Windows; no Linux o Chrome escolhe o backend de GPU do sistema (GL/Vulkan).
+  // job.so ausente = trabalho antigo do Windows: mantém d3d11. Nunca desarmar a segurança do navegador.
+  args: [...(job.so !== "linux" ? ["--use-angle=d3d11"] : []), "--enable-gpu-rasterization", "--ignore-gpu-blocklist", "--enable-zero-copy",
          "--force-device-scale-factor=1", "--enable-blink-features=CanvasDrawElement", "--hide-scrollbars", "--mute-audio", "--autoplay-policy=no-user-gesture-required"],
 }).finally(() => apagarNoFim(perfil));  // também quando o navegador nem abre
 

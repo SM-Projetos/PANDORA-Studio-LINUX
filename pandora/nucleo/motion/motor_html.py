@@ -116,24 +116,44 @@ def dirigir(estilo_id: str, itens: list[dict], projeto=None) -> dict:
 
 
 def chrome() -> str:
-    """Chrome sem janela do Playwright: o do config, o que o instalador da Beta põe em runtime/ms-playwright ou o do
-    usuário (%LOCALAPPDATA%/ms-playwright), a versão mais nova que existir. A cópia de dentro do PANDORA ganha sempre
-    (17/11, PANDORA autocontido: a pasta do usuário pode ser apagada)."""
+    """Chrome sem janela do Playwright: o do config, o que o instalador põe em runtime/ms-playwright ou o do usuário
+    (%LOCALAPPDATA%/ms-playwright no Windows, ~/.cache/ms-playwright ou XDG_CACHE_HOME no Linux), a versão mais nova.
+    A cópia de dentro do PANDORA ganha sempre (17/11, PANDORA autocontido). No Linux o padrão linux64 foi conferido
+    no download real (Etapa 4); declarar compatível exige abrir o navegador num desktop Linux — pendente."""
+    import shutil
+
+    from ..plataforma import eh_windows, padroes_chrome_headless
+
+    bases = [RUNTIME / "ms-playwright"]
+    bases.append(Path(os.environ.get("LOCALAPPDATA", "")) / "ms-playwright" if eh_windows()
+                 else Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")) / "ms-playwright")
     achados = []
-    for base in (RUNTIME / "ms-playwright", Path(os.environ.get("LOCALAPPDATA", "")) / "ms-playwright"):
-        achados = sorted(base.glob("chromium_headless_shell-*/chrome-headless-shell-win64/chrome-headless-shell.exe"),
-                         key=lambda x: int("0" + "".join(filter(str.isdigit, x.parts[-3]))))  # número da versão
+    for base in bases:
+        for padrao in padroes_chrome_headless():
+            achados += sorted(base.glob(padrao),
+                              key=lambda x: int("0" + "".join(filter(str.isdigit, x.parts[-3]))))  # número da versão
         if achados:
             break
     c = cfg().get("chrome_headless") or (str(achados[-1]) if achados else "")
-    if not c or not Path(c).exists():
+    if not c or not (Path(c).is_file() or shutil.which(c)):
         raise RuntimeError("Chrome sem janela não encontrado (configure 'chrome_headless' em config.json).")
     return c
 
 
 def node() -> str:
-    for n in (cfg().get("node_exe"), str(RUNTIME / "node" / "node.exe"), r"C:\Program Files\nodejs\node.exe"):
-        if exe_valido(n):  # beta F02: nunca um node.exe quebrado
+    """Node do config, do runtime do PANDORA ou do PATH. Windows mantém node.exe/%ProgramFiles%; Linux usa
+    runtime/node/bin/node e o node do PATH — nunca um caminho de unidade C: (port Linux, Etapa 4)."""
+    import shutil
+
+    from ..plataforma import eh_windows, nome_node
+
+    candidatos = [cfg().get("node_exe")]
+    if eh_windows():
+        candidatos += [str(RUNTIME / "node" / "node.exe"), r"C:\Program Files\nodejs\node.exe"]
+    else:
+        candidatos += [str(RUNTIME / "node" / "bin" / nome_node()), shutil.which(nome_node())]
+    for n in candidatos:
+        if n and exe_valido(n):  # beta F02: nunca um node quebrado
             return n
     raise RuntimeError("Node não encontrado para o motor HTML.")
 
@@ -208,8 +228,11 @@ def renderizar(cenas: list[dict], trabalho: Path, filas: int | None = None, prob
         min(grupos, key=lambda g: sum(x["quadros"] for x in g)).append(c)
     trabs = [trabalho if k == 0 else trabalho.with_name(f"{trabalho.stem}_{k}{trabalho.suffix}") for k in range(len(grupos))]
     rot = rotulos(idioma_do_trabalho(trabalho))
+    from ..plataforma import eh_windows
+
     for t, g in zip(trabs, grupos):
         gravar_json(t, {"chrome": chrome(), "ffmpeg": ffmpeg_exe(), "codificador": codificador(), "fps": 30, "cenas": g,
+                        "so": "windows" if eh_windows() else "linux",  # o .mjs decide os args da placa por sistema
                         **({"rotulos": rot} if rot else {})})
     log(f"  motor HTML: {len(pendentes)} cena(s) reais em {len(grupos)} fila(s) (Chrome desenha, placa codifica)")
 
