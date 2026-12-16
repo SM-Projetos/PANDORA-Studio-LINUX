@@ -802,9 +802,12 @@ def _executar_vigiado(cmd: list[str], env: dict, timeout: float, sem_progresso: 
 
 def _env_gpu() -> dict:
     # barra de download ligada: no 1º uso de um modelo (Whisper, voz...) o download conta como sinal de vida para o vigia
+    from .plataforma import hwaccel_decode
+
     return dict(os.environ, PYTHONIOENCODING="utf-8", HF_HUB_DISABLE_SYMLINKS_WARNING="1", HF_HUB_CACHE=str(MODELOS_HUB),
                 TRANSFORMERS_VERBOSITY="error", PYTHONWARNINGS="ignore", HF_HUB_DISABLE_PROGRESS_BARS="0",
-                PANDORA_CODIFICADOR=json.dumps(codificador()))  # o worker não detecta a placa: recebe o codificador pronto
+                PANDORA_CODIFICADOR=json.dumps(codificador()),  # o worker não detecta a placa: recebe o codificador pronto
+                PANDORA_HWACCEL=hwaccel_decode(placa()))  # decode: d3d11va no Windows, cuda/vaapi no Linux, "" sem placa
 
 
 def _esperar_vram(script: str, prazo_s: float = 600) -> None:

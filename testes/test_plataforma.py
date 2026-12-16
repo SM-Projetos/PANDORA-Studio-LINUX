@@ -83,6 +83,20 @@ class TestFfmpegNoLinux(unittest.TestCase):
         self.assertEqual(plataforma.hwaccel_output("amd", "windows"), "d3d11")
         self.assertEqual(plataforma.hwaccel_decode(None, "linux"), "")
 
+    def test_env_gpu_manda_hwaccel_ao_worker(self):
+        from pandora.nucleo import util
+
+        with mock.patch.dict(os.environ, {"PANDORA_PLACA": "nvidia"}), \
+             mock.patch.object(util, "codificador", return_value=["-c:v", "h264_nvenc"]):
+            self.assertEqual(util._env_gpu()["PANDORA_HWACCEL"], "cuda")
+
+    def test_render_worker_sem_d3d11_literal(self):
+        arquivo = Path(__file__).resolve().parents[1] / "gpu" / "render_gpu.py"
+        texto = arquivo.read_text(encoding="utf-8")
+        self.assertNotIn('"-hwaccel", "d3d11va"', texto)
+        self.assertIn("PANDORA_HWACCEL", texto)
+        self.assertEqual(texto.count("if HWACCEL else []"), 3)  # os 3 pontos de decode
+
 
 class TestMotorHtmlNoLinux(unittest.TestCase):
     """Resolução de executáveis com arquivos sintéticos — sem baixar nem executar navegador."""

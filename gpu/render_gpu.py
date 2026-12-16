@@ -55,6 +55,9 @@ if DEV == "cpu":
     torch.set_num_threads(int(os.environ.get("PANDORA_THREADS") or 4))
 # B13 (Beta): o codificador vem pronto do PANDORA (util.codificador: AMF na AMD, NVENC na NVIDIA); sem ele, não adivinha
 CODIFICADOR = json.loads(os.environ["PANDORA_CODIFICADOR"]) if os.environ.get("PANDORA_CODIFICADOR") else None
+# O worker não importa o pacote pandora (roda só com gpu/ no sys.path): quem o chama manda o decode escolhido pela
+# camada de plataforma. Sem valor, mantém d3d11va no Windows (trabalhos antigos); no Linux, sem -hwaccel = CPU explícito.
+HWACCEL = os.environ.get("PANDORA_HWACCEL", "d3d11va" if os.name == "nt" else "")
 W, H, FPS = 1920, 1080, 30
 
 
@@ -364,9 +367,9 @@ def conter(rgb: torch.Tensor) -> torch.Tensor:
 
 
 def quadros_video(ffmpeg: str, caminho: str, n: int, inicio: float = 0.3, inteiro: bool = False, caixa=None):
-    """Decodifica na GPU (d3d11va) e entrega NV12 cru; conversão e escala na GPU."""
+    """Decodifica na GPU (acelerador escolhido pelo chamador) e entrega NV12 cru; conversão e escala na GPU."""
     w, h = tamanho_video(ffmpeg, caminho) or (W - W % 2, H - H % 2)
-    p, erros = abrir([ffmpeg, "-hide_banner", "-loglevel", "error", "-hwaccel", "d3d11va", "-stream_loop", "-1",
+    p, erros = abrir([ffmpeg, "-hide_banner", "-loglevel", "error", *(["-hwaccel", HWACCEL] if HWACCEL else []), "-stream_loop", "-1",
                       "-ss", f"{inicio:.3f}", "-i", caminho, "-vf", f"crop={w}:{h}:0:0", "-r", str(FPS), "-frames:v", str(n),
                       "-pix_fmt", "nv12", "-f", "rawvideo", "-"])
     tam = w * h * 3 // 2
@@ -408,7 +411,7 @@ def caixa_saida_video(ffmpeg: str, caminho: str, caixa) -> list | None:
 def quadros_segmento(ffmpeg: str, caminho: str, ini: float, n: int):
     """Trecho de um vídeo a partir de `ini` (avatar), decodificado na GPU, no tamanho original; repete o último quadro se acabar."""
     w, h = tamanho_video(ffmpeg, caminho)
-    p, erros = abrir([ffmpeg, "-hide_banner", "-loglevel", "error", "-hwaccel", "d3d11va", "-ss", f"{ini:.3f}", "-i", caminho,
+    p, erros = abrir([ffmpeg, "-hide_banner", "-loglevel", "error", *(["-hwaccel", HWACCEL] if HWACCEL else []), "-ss", f"{ini:.3f}", "-i", caminho,
                       "-vf", f"crop={w}:{h}:0:0", "-r", str(FPS), "-frames:v", str(n), "-pix_fmt", "nv12", "-f", "rawvideo", "-"])
     ultimo = None
     for _ in range(n):
@@ -848,10 +851,10 @@ _EMPILHADOS: dict = {}  # rgba.mp4 aberto por pasta: (quadros, índice do últim
 
 def _quadros_empilhados(arq: str):
     """rgba.mp4 do motor HTML (cor já multiplicada pelo alfa, sobre preto, em cima; alfa em cinza embaixo), decodificado
-    na GPU (d3d11va) → quadros RGBA comuns (3+1, 0..1), os mesmos que o PNG daria."""
+    na GPU (acelerador escolhido pelo chamador) → quadros RGBA comuns (3+1, 0..1), os mesmos que o PNG daria."""
     import os
     w, h2 = tamanho_video(FFMPEG, arq)
-    p, erros = abrir([FFMPEG, "-hide_banner", "-loglevel", "error", "-hwaccel", "d3d11va", "-i", arq,
+    p, erros = abrir([FFMPEG, "-hide_banner", "-loglevel", "error", *(["-hwaccel", HWACCEL] if HWACCEL else []), "-i", arq,
                       "-pix_fmt", "nv12", "-f", "rawvideo", "-"])
     tam, h = w * h2 * 3 // 2, h2 // 2
     try:
