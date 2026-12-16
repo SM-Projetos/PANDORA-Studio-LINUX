@@ -1,3 +1,18 @@
+---
+
+> 🐧 **PORT EM DESENVOLVIMENTO — PANDORA STUDIO PARA LINUX**
+>
+> Este fork tem como objetivo portar o **PANDORA Studio** para Linux, tornando suas funcionalidades disponíveis nativamente nesse sistema operacional.
+>
+> 🚧 O projeto está em desenvolvimento. A proposta é preservar os recursos e a experiência da versão original, adaptando instalador, dependências, processamento de GPU e demais componentes necessários para o funcionamento no Linux.
+>
+> 🎯 **Objetivo:** oferecer uma versão Linux completa, funcional e otimizada, sem abrir mão dos recursos originais do PANDORA Studio.
+>
+> ---
+
+
+
+
 > [!IMPORTANT]
 > **Leia tudo para não perder nada.**
 
