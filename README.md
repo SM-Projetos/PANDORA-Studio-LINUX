@@ -1,14 +1,13 @@
----
+> [!NOTE]
+> ## 🐧 PANDORA Studio para Linux — port em desenvolvimento
+>
+> Este repositório é um fork do [PANDORA Studio original](https://github.com/Suaviiiii/PANDORA-Studio) dedicado ao trabalho de portar o projeto para **Linux**.
+>
+> 🚧 O port está em desenvolvimento. O objetivo é adaptar a instalação, as dependências, o processamento de GPU e os componentes específicos do Windows para permitir a execução nativa no Linux, preservando o máximo possível das funcionalidades originais.
+>
+> **Status:** ainda não representa uma versão Linux pronta para uso. A compatibilidade será implementada e testada progressivamente.
 
-> 🐧 **PORT EM DESENVOLVIMENTO — PANDORA STUDIO PARA LINUX**
->
-> Este fork tem como objetivo portar o **PANDORA Studio** para Linux, tornando suas funcionalidades disponíveis nativamente nesse sistema operacional.
->
-> 🚧 O projeto está em desenvolvimento. A proposta é preservar os recursos e a experiência da versão original, adaptando instalador, dependências, processamento de GPU e demais componentes necessários para o funcionamento no Linux.
->
-> 🎯 **Objetivo:** oferecer uma versão Linux completa, funcional e otimizada, sem abrir mão dos recursos originais do PANDORA Studio.
->
-> ---
+---
 
 
 
