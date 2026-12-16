@@ -70,7 +70,7 @@ class TestCodificador(unittest.TestCase):
 class TestHsaOverride(unittest.TestCase):
     """HSA_OVERRIDE_GFX_VERSION da voz: só na AMD e pelo modelo; nada fixo na NVIDIA nem em AMD desconhecida."""
     def _com(self, placa, nomes, cfg=None):
-        return (mock.patch.dict(os.environ, {"PANDORA_PLACA": placa}), mock.patch.object(util, "_placas_windows", lambda: nomes),
+        return (mock.patch.dict(os.environ, {"PANDORA_PLACA": placa}), mock.patch.object(util, "placas_do_sistema", lambda: nomes),
                 mock.patch("pandora.nucleo.config.cfg", lambda: cfg or {}))
 
     def test_por_placa(self):

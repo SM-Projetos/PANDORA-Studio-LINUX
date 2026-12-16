@@ -238,6 +238,33 @@ def _placas_windows() -> tuple[str, ...]:
         return ()
 
 
+@functools.lru_cache(maxsize=1)
+def _placas_linux() -> tuple[str, ...]:
+    """Nomes das placas no Linux: `nvidia-smi` quando existe, senão a lista de vídeo do `lspci` (só leitura).
+    Não carrega PyTorch nem driver: só identifica; o teste real de CUDA é no worker (Etapa 6)."""
+    if os.name == "nt":
+        return ()
+    try:
+        p = subprocess.run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"],
+                           capture_output=True, text=True, timeout=10)
+        nomes = [l.strip() for l in p.stdout.splitlines() if l.strip()]
+        if nomes:
+            return tuple(nomes)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    try:
+        p = subprocess.run(["lspci"], capture_output=True, text=True, timeout=10)
+        return tuple(l.split(": ", 1)[1].strip() for l in p.stdout.splitlines()
+                     if ": " in l and ("VGA compatible controller" in l or "3D controller" in l))
+    except (OSError, subprocess.TimeoutExpired):
+        return ()
+
+
+def placas_do_sistema() -> tuple[str, ...]:
+    """Placas visíveis no sistema corrente — um ponto só para quem decide GPU/encoder."""
+    return _placas_windows() if os.name == "nt" else _placas_linux()
+
+
 def escolher_placa(nomes) -> str | None:
     """NVIDIA ganha da AMD (notebook com Ryzen tem uma 'AMD Radeon Graphics' fraca junto da RTX); Intel sozinha = None."""
     baixo = " ".join(nomes).lower()
@@ -258,7 +285,7 @@ def placa() -> str | None:
     if not _PLACA:
         from .config import cfg
         c = cfg().get("placa")
-        _PLACA.append(c if c in PLACAS else escolher_placa(_placas_windows()))
+        _PLACA.append(c if c in PLACAS else escolher_placa(placas_do_sistema()))
     return _PLACA[0]
 
 
@@ -271,7 +298,7 @@ def hsa_override() -> str | None:
     if placa() != "amd":
         return None
     from .config import cfg
-    return cfg().get("hsa_override") or next((v for m, v in HSA_POR_MODELO.items() for n in _placas_windows() if m in n), None)
+    return cfg().get("hsa_override") or next((v for m, v in HSA_POR_MODELO.items() for n in placas_do_sistema() if m in n), None)
 
 
 def exigir_placa() -> str:

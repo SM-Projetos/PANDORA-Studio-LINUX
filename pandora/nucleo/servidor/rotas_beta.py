@@ -22,7 +22,7 @@ from pathlib import Path
 
 from .. import gavetas
 from ..config import cfg
-from ..util import PLACAS, PROGRAMA, RAIZ, RUNTIME, _placas_windows, gravar_json, ler_json, placa, python_gpu
+from ..util import PLACAS, PROGRAMA, RAIZ, RUNTIME, placas_do_sistema, gravar_json, ler_json, placa, python_gpu
 
 PROJETOS = RAIZ / "projetos"
 SEGREDO = re.compile(r"(chave|key|token|senha|secret|password|cookie)", re.I)
@@ -67,8 +67,8 @@ def estado() -> dict:
         except llm.ErroAusente:
             ias[n] = False
     return {"beta": bool(cfg().get("beta")), "primeira_vez": bool(cfg().get("beta")) and not cfg().get("assistente_ok"),
-            "placa": p, "placa_nome": PLACAS[p]["nome"] if p else None, "placas_windows": list(_placas_windows()),
-            "placa_info": {"modelo": next((n for n in _placas_windows() if p in n.lower() or (p == "amd" and "radeon" in n.lower())),
+            "placa": p, "placa_nome": PLACAS[p]["nome"] if p else None, "placas_windows": list(placas_do_sistema()),
+            "placa_info": {"modelo": next((n for n in placas_do_sistema() if p in n.lower() or (p == "amd" and "radeon" in n.lower())),
                                           PLACAS[p]["nome"]), "tipo": PLACAS[p]["nome"].split("(")[1].rstrip(")"),
                            "h264": PLACAS[p]["h264"], "hevc": PLACAS[p]["hevc"]} if p else None,
             "pasta_projetos": str(PROJETOS.resolve()), "ias": ias}

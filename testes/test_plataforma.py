@@ -90,6 +90,16 @@ class TestFfmpegNoLinux(unittest.TestCase):
              mock.patch.object(util, "codificador", return_value=["-c:v", "h264_nvenc"]):
             self.assertEqual(util._env_gpu()["PANDORA_HWACCEL"], "cuda")
 
+    def test_deteccao_de_placa_por_sistema(self):
+        from pandora.nucleo import util
+
+        with mock.patch.object(util, "_placas_windows", return_value=("Placa Windows",)), \
+             mock.patch.object(util, "_placas_linux", return_value=("Placa Linux",)):
+            with mock.patch.object(util.os, "name", "nt"):
+                self.assertEqual(util.placas_do_sistema(), ("Placa Windows",))
+            with mock.patch.object(util.os, "name", "posix"):
+                self.assertEqual(util.placas_do_sistema(), ("Placa Linux",))
+
     def test_render_worker_sem_d3d11_literal(self):
         arquivo = Path(__file__).resolve().parents[1] / "gpu" / "render_gpu.py"
         texto = arquivo.read_text(encoding="utf-8")

@@ -46,7 +46,7 @@ def medir() -> dict:
     """RAM, processador (nome e núcleos), placa (fabricante, nome, VRAM total) e disco (livre e total) da pasta dos dados."""
     import psutil
     from . import util
-    nomes = util._placas_windows()
+    nomes = util.placas_do_sistema()
     fab = util.escolher_placa(nomes)
     cand = [n for n in nomes if re.search("nvidia" if fab == "nvidia" else "amd|radeon", n, re.I)] if fab else []
     util.vram_livre_mb()  # lê o total pelo registro do driver (o Win32_VideoController para em 4 GB)

@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 from .config import cfg
-from .util import (PLACAS, RAIZ, RUNTIME, TravaGPU, _placas_windows, ffmpeg_exe, gravar_json, hsa_override,
+from .util import (PLACAS, RAIZ, RUNTIME, TravaGPU, placas_do_sistema, ffmpeg_exe, gravar_json, hsa_override,
                    ler_json, placa)
 
 SEM_CODIFICADOR = 4  # código de saída: o codificador da placa não gravou; o instalador liga o modo PC fraco
@@ -69,7 +69,7 @@ def verificar() -> dict:
     from .pc_fraco import ligado
     p = placa()
     sem = "o modo PC fraco grava o vídeo sem ela, bem mais devagar" if not p and ligado() else "o PANDORA não roda o trabalho pesado"
-    itens: dict = {"placa": {"ok": bool(p), "valor": PLACAS[p]["nome"] if p else None, "windows": list(_placas_windows()),
+    itens: dict = {"placa": {"ok": bool(p), "valor": PLACAS[p]["nome"] if p else None, "windows": list(placas_do_sistema()),
                              "aviso": None if p else f"nenhuma AMD Radeon ou NVIDIA compatível: {sem}"}}
     if p == "nvidia":
         d = driver_nvidia()
