@@ -49,6 +49,14 @@ class TestLauncherLinux(unittest.TestCase):
         self.assertIn("Exec=", texto)
         self.assertIn("ajuste", texto)  # não instala sozinho
 
+    def test_verificacao_do_host_e_segura(self):
+        texto = (RAIZ / "testes" / "verificar_host_linux.sh").read_text(encoding="utf-8")
+        self.assertNotIn("sudo", texto)
+        self.assertNotIn("--no-sandbox", texto)
+        self.assertIn("PANDORA_DADOS", texto)
+        self.assertIn("diagnosticar_linux.py", texto)
+        self.assertIn("captura_ok", texto)
+
     def test_guia_linux_presente(self):
         texto = (RAIZ / "INSTALAR-LINUX.md").read_text(encoding="utf-8")
         self.assertIn("sudo pip", texto)

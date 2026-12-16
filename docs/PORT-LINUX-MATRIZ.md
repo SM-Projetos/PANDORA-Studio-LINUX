@@ -61,6 +61,10 @@ python3 instalador/diagnosticar_linux.py
 .venv/bin/python -m unittest testes.test_plataforma testes.test_placa testes.test_instalador_linux
 .venv/bin/python -m unittest testes.test_separacao
 
+# Verificação completa no HOST REAL (fora do sandbox) — fecha N2 e N3
+sh testes/verificar_host_linux.sh > /tmp/verificacao_host.txt 2>&1
+# entregue /tmp/verificacao_host.txt para análise
+
 # Servidor local
 PANDORA_DADOS=/pasta/temporaria/de/dados .venv/bin/python -m pandora web --sem-navegador
 
