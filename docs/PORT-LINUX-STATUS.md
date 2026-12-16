@@ -1,50 +1,100 @@
-# Status do Port Linux - PANDORA Studio
+# Status do Port Linux — PANDORA Studio
 
-## Tabela de Rastreamento de Componentes
+Documento de rastreamento exigido por `AGENTS-PORT-LINUX.md` (§4, passo 6).
+Regra: um nível de teste (§9 do guia) só é “aprovado” com execução observada.
+O que não foi executado fica **pendente**, nunca aprovado.
 
-| Componente | Arquivos Envolvidos | Bloqueio Encontrado | Alternativa Investigada | Teste Necessário | Estado |
-|------------|---------------------|---------------------|------------------------|------------------|--------|
-| Python / dependências | `pandora/nucleo/`, `requirements.txt` | - | - | - | ⬜ Não iniciado |
-| Node.js / interface | `interface/`, `motor_html/` | - | - | - | ⬜ Não iniciado |
-| FFmpeg | `gpu/`, `pandora/nucleo/` | - | - | - | ⬜ Não iniciado |
-| GPU NVIDIA (PyTorch CUDA) | `gpu/render_gpu.py`, `gpu/whisper_gpu.py` | - | - | - | ⬜ Não iniciado |
-| GPU AMD/Intel | `gpu/`, `gpu/` | - | - | - | ⬜ Não iniciado |
-| Servidor Web | `pandora/nucleo/servidor/` | - | - | - | ⬜ Não iniciado |
-| Interface Web/React | `interface/`, `pandora/web/` | - | - | - | ⬜ Não iniciado |
-| Motor HTML/Playwright | `motor_html/`, `interface/` | - | - | - | ⬜ Não iniciado |
-| Caminhos do sistema | `pandora/nucleo/caminhos.py` | - | - | - | ⬜ Não iniciado |
-| Inicialização/servidor | `PANDORA.pyw`, `pandora/nucleo/servidor/` | - | - | - | ⬜ Não iniciado |
-| Arquitetura multiplataforma | `AGENTS-PORT-LINUX.md` | - | - | - | ⬜ Não iniciado |
-| Instalador Linux | `instalador/` | - | - | - | ⬜ Não iniciado |
-| Fluxo completo de vídeo | `criar_projeto`, `produzir`, `linha_gravar` | - | - | - | ⬜ Não iniciado |
+- **Última atualização:** 2026-12-16 — Etapa 1 (auditoria) concluída; Etapa 2 iniciada.
+- **Versão auditada:** PANDORA Gratuito 1.1.2 (`VERSAO.txt`), branch `main`.
+- **Classificação usada (§4.5):** `Windows` = exclusivo do Windows · `Multi` = multiplataforma ·
+  `Linux OK?` = dependência que pode ter suporte Linux, a confirmar · `Adaptar` = exige substituição/adaptação.
 
-## Inventário do Ambiente Atual
+## 1. Ambiente de referência desta auditoria
 
-**Distribuição:** `$(lsb_release -a 2>/dev/null || cat /etc/os-release 2>/dev/null || uname -a)`
-**Kernel:** `$(uname -r)`
-**Máquina:** `$(uname -m)`
+| Item | Valor observado | Fonte |
+|---|---|---|
+| Distribuição (host) | CachyOS (kernel `7.3.6-3-cachyos`) | `uname -a` |
+| Arquitetura | `x86_64` | `uname -m` |
+| Sessão gráfica | Wayland, KDE (`XDG_SESSION_TYPE=wayland`) | ambiente |
+| GPU | NVIDIA GeForce RTX 3060 LHR (GA106), `01:00.0 VGA` | `lspci` |
+| Disco livre | 403 GB de 954 GB | `df -h .` |
+| Python **neste sandbox** | 3.14.10, **sem** `pip`, sem `torch`, sem `webview` | `python3 -c` |
+| Node **neste sandbox** | ausente (`node`/`npm` não encontrados) | `which` |
+| FFmpeg do sistema | 8.1.4 (`/usr/bin/ffmpeg`), com `--enable-vaapi --enable-amf` e NVENC | `ffmpeg -version` |
+| Drivers GPU neste sandbox | `nvidia-smi` ausente; `/dev/dri/renderD128` presente | `ls /dev/dri` |
 
-### Dependências Python
-- `python3 --version`: `$(python3 --version 2>&1)`
-- `pip list | grep -E "pywebview|python-dotenv|requests|ffmpeg-python|psutil"`: `$(pip list 2>/dev/null | grep -E "pywebview|python-dotenv|requests|ffmpeg-python|psutil" || echo "nenhum desses pacotes instalado")`
+> **Ressalva importante:** as verificações rodaram dentro do sandbox do OpenCode
+> (runtime Freedesktop SDK 26.08 / Flatpak), não no host “puro”. Ausência de pip/Node/torch aqui
+> **não** prova ausência no host. Antes de declarar qualquer dependência aprovada (§9), repetir
+> no host ou no instalador Linux. `XDG_*` aqui aponta para `~/.var/app/ai.opencode.opencode/…`
+> (sandbox) e não deve ser usado como padrão do PANDORA.
 
-### Dependências Node.js
-- `node --version`: `$(node --version 2>&1)`
-- `npm --version`: `$(npm --version 2>&1)`
+## 2. Verificações executadas (Etapa 1)
 
-### FFmpeg
-- `ffmpeg -version 2>&1 | head -5`: `$(ffmpeg -version 2>&1 | head -5 || echo "ffmpeg não encontrado")`
+| Verificação | Comando | Resultado observado |
+|---|---|---|
+| Estado do repositório | `git status/log` | `main` limpa; 1.1.2. Push inicial rejeitado (remote tinha `AGENTS-PORT-LINUX.md`); resolvido com `pull --rebase` |
+| Auditoria de separação (existente) | `python3 ferramentas/auditar_separacao.py --sem-servidor` | ✅ 7 conferências OK, exit 0 (stdlib, Python 3.14) |
+| Importação Nível 1 | `from pandora.nucleo.servidor import porta` | ✅ OK — porta padrão 4330 |
+| Importação do servidor | `from pandora.nucleo.servidor import web` | ❌ `ModuleNotFoundError: PIL` — esperado sem deps; **não é bug**, é ambiente sem venv |
+| Testes existentes | `python3 -m unittest testes.test_separacao` | ❌ falha **antes** do teste: `testes/__init__.py` → `mascara_nucleos` importa `psutil` antes do guarda `os.name != "nt"` (**bug real de port**, Etapa 2) |
+| `creationflags` no POSIX | `Popen(..., creationflags=0x08000000)` | ❌ `ValueError: creationflags is only supported on Windows` (com `0` funciona) |
+| Encoders do FFmpeg do sistema | `ffmpeg -encoders` | `h264_nvenc` ✅ · `h264_amf` ✅ (listado) · `h264_vaapi` ✅ · `h264_qsv` ❌ · `libx264` ✅ |
+| HWAccel do FFmpeg | `ffmpeg -hwaccels` | `vdpau, cuda, vaapi, drm, vulkan, amf` — **sem** `d3d11va` (esperado no Linux) |
+| **Codificação NVENC real (Nível 4 parcial)** | `ffmpeg -f lavfi -i testsrc… -c:v h264_nvenc` 10 quadros 320×180 | ✅ exit 0, arquivo de 30 KB gerado (`/tmp/opencode/audit/test_nvenc.mp4`) — prova encoder+driver neste ambiente; **não** prova PyTorch CUDA nem o caminho `render_gpu.py` |
+| Decode CUDA real | `ffmpeg -hwaccel cuda -i test_nvenc.mp4 -f null -` | ✅ exit 0 |
+| Decode VAAPI | `ffmpeg -hwaccel vaapi -i … -f null -` (sem `-vaapi_device`) | ⚠️ exit 0, mas sem dispositivo explícito é **inconclusivo** — repetir com `/dev/dri/renderD128` |
+| `shell=True` no código | busca em `*.py/*.mjs/*.js` | ✅ 0 ocorrências |
 
-### GPU
-- `nvidia-smi`: `$(nvidia-smi 2>&1 || echo "nvidia-smi não disponível")`
-- `lspci | grep -i vga`: `$(lspci | grep -i vga 2>&1 || echo "lspci não disponível")`
+**Níveis do §9:** Nível 1 = parcial (caminhos/porta OK; servidor precisa de venv).
+Nível 4 (NVENC) = parcial (encoder OK; PyTorch CUDA pendente). Níveis 2, 3, 5 = pendentes.
 
-### Diretórios XDG
-- `echo "XDG_DATA_HOME: $XDG_DATA_HOME"`
-- `echo "XDG_CONFIG_HOME: $XDG_CONFIG_HOME"`
-- `echo "XDG_CACHE_HOME: $XDG_CACHE_HOME"`
+## 3. Inventário de dependências
 
----
+| Camada | Fonte | Conteúdo | Situação Linux |
+|---|---|---|---|
+| Python base | `requirements.txt` | requests, pillow, numpy, edge-tts, imageio-ffmpeg, yt-dlp, psutil, soundfile, pyloudnorm, num2words, **pywebview 6.2.1** | Wheels Linux existem p/ maioria; pywebview exige backend GTK/Qt (§5.3) — a confirmar |
+| Python da GPU | `instalador/requisitos_gpu.txt` | transformers, easyocr, opencv, scipy… + PyTorch **fora** desta lista (instalador baixa 2.9.1 CUDA/ROCm **Windows**) | CUDA Linux: wheel oficial `download.pytorch.org/whl/cu121+` — a testar; ROCm Linux: trilha separada (§6) |
+| FFmpeg | `imageio-ffmpeg` (`util.ffmpeg_exe()`) | binário empacotado por plataforma | `Linux OK?` — wheel Linux existe; alternativa: FFmpeg do sistema validado acima |
+| Node / interface | `interface/package.json` | React 19 + Vite 8 (só build); produto compilado em `pandora/web/nova/` | `Multi` — build a testar (sem Node neste sandbox) |
+| Node / motor HTML | `motor_html/package.json` | `playwright-core` + `puppeteer-core` (usam Chrome **externo**, `job.chrome`) | `Adaptar` — resolução do Chrome está Windows-only (ver tabela §4) |
+| Instalador atual | `instalador/instalar.ps1`, `venv.ps1`, `.bat` | Python 3.12 embutido, Node 22, Chrome headless **win64**, modelos ~7 GB | `Windows` — preservar; instalador Linux é trabalho da Etapa 9 (§7 do guia) |
+| Serviços externos | `DEPENDENCIAS.md` | IA de texto (Claude Code/Codex…), TTS por API, Hugging Face, npm/PyPI | `Multi` — CLIs de IA no Linux a confirmar por ferramenta (§7 etapa 5) |
 
-*Documento criado para rastrear o port Linux do PANDORA Studio.*
-*Para ser preenchido conforme as auditorias são realizadas.*
+## 4. Mapa de bloqueios por componente
+
+| Componente | Arquivos | Bloqueio encontrado | Alternativa investigada | Teste necessário | Estado |
+|---|---|---|---|---|---|
+| Caminhos/dados | `pandora/nucleo/caminhos.py:15-32` | Nenhum estrutural: `pathlib`, `PANDORA_DADOS`/`pasta_dados`, padrão = pasta do programa. Falta só a decisão XDG (§5.2) — **sem mover dados automaticamente** | Manter `PANDORA_DADOS`; instalador Linux poderá sugerir `~/.local/share/pandora-studio` como escolha explícita | Criar projeto em sandbox temporário com `PANDORA_DADOS` (Nível 1) | Em análise (Etapa 2) |
+| Camada de plataforma | — (não existe) | Detecção de SO, `Scripts/` vs `bin/`, nomes de executáveis e HWAccel espalhados com condicionais Windows | **Etapa 2a:** módulo pequeno `pandora/nucleo/plataforma.py` (só stdlib) + testes | `testes/test_plataforma.py` | Implementando |
+| Detecção de GPU | `pandora/nucleo/util.py:218-261` (`_placas_windows`, `placa()`, `exigir_placa()`) | `Get-CimInstance Win32_VideoController` via PowerShell; no Linux retorna `()` → `placa()=None` → `exigir_placa()` levanta `SEM_PLACA` | `lspci`/`/sys/class/drm` + `torch.cuda.is_available()`; manter `PANDORA_PLACA`/`config.placa` como override | Nível 4: cálculo real no PyTorch + identidade/memória da RTX 3060 | Não iniciado (Etapas 2+6) |
+| Encoder por placa | `util.py:210-216` (`PLACAS`), `pandora/nucleo/pc_fraco.py:37-39` | AMD = `h264_amf` presumido. AMF é ecossistema Windows (§6 do guia); FFmpeg Linux deste host lista `h264_amf`, mas **sem prova** com GPU AMD aqui. Intel QSV ausente neste host | NVIDIA: NVENC (✅ provado acima). AMD/Intel Linux: **VA-API** (`h264_vaapi`) a validar com hardware real; nunca presumir | Codificação curta por encoder declarado (Nível 4) | NVENC parcial; demais pendentes |
+| Decode na GPU | `util.py:886-892` (`info_video`), `gpu/render_gpu.py:367-369,411,854` | `-hwaccel d3d11va` fixo (3 pontos no render + 1 no util) — inexistente no Linux | Windows mantém `d3d11va`; Linux: `cuda` (NVIDIA, ✅ decode provado) / `vaapi` (AMD/Intel, a provar) / CPU explícito | Decode curto por backend (Nível 3/4) | Não iniciado (Etapa 6) |
+| ROCm/HIP no render | `gpu/render_gpu.py:37-46` | `ctypes.WinDLL(...amdhip64*.dll).hipSetDeviceFlags` quando `torch.version.hip` | Linux: `ctypes.CDLL("libamdhip64.so")` — **só após** confirmar matriz ROCm (§6) | Import + scheduling num host ROCm real | Bloqueado (sem AMD Linux aqui) |
+| Encerrar worker GPU | `gpu/render_gpu.py:1728`, `gpu/whisper_gpu.py:153` | Nenhum: já guardado por `os.name == "nt"` (`TerminateProcess`), senão `os._exit` | Manter | Executar worker até o fim (Nível 4) | Multi ✅ (código) |
+| Limite de recursos | `util.py:150-159`, `nucleos_cpu.py` | Job Object guardado (retorna `""` fora do Windows) ✅, **mas** `mascara_nucleos` importa `psutil` antes do guarda → quebra testes e quem chama antes da trava (`mascara_nucleos` também usado em `reinado/mapa.py:154`, `reinado/motor/exporta.py:31`) | Curto-circuito `nucleos<=0` antes do import + fallback sem `psutil` (`os.cpu_count`); afinidade degradada = `"afinidade não lida"` (frase existente), nunca sucesso falso | `unittest` no Linux sem psutil (Etapa 2a) | Implementando |
+| Processos filhos | `util.py:669-700` (`abrir_solto`, `rodar_com_prazo`), 16 arquivos com `creationflags` | Usos via `getattr(CREATE_NO_WINDOW, 0)` são seguros no Linux (0). **Exceções literais:** `PANDORA.pyw` (`0x08000008`) e `util.py:226` (só alcançável no Windows) | Trocar literal do `PANDORA.pyw` por `getattr` na Etapa 3; `shell=True` = 0 ✅ | Subir servidor filho no Linux (Nível 1) | Em análise |
+| Janela própria | `pandora/nucleo/servidor/janela_propria.py` (inteiro), `pywebview==6.2.1` | 100% Windows: WebView2, WinForms (`NotifyIcon`/bandeja), `dwmapi`, `user32`, `pythonnet` | Fallback já existe: `abrir()` retorna `False` → `web.abrir_janela()` → `webbrowser`. pywebview 6.x no Linux usa GTK/WebKitGTK ou Qt — **a confirmar** (§5.3) | Abrir interface no navegador padrão (Nível 2); depois avaliar backend GTK | Não iniciado (Etapa 3) |
+| Janela no navegador | `pandora/nucleo/servidor/web.py:1962-1991` (`abrir_janela`) | Candidatos só `C:\…\brave.exe/msedge.exe/chrome.exe` + `%LOCALAPPDATA%`; `GetSystemMetrics` protegido por `try/except` (cai para 1500×1080) ✅ degradação parcial | Linux: procurar `google-chrome`, `chromium`, `brave-browser`, `microsoft-edge` no `PATH` (modo `--app=`); sem nenhum, `webbrowser.open` (já funciona) | Nível 2: `--app` abre, API responde | Não iniciado (Etapa 3) |
+| Entrada/lançador | `PANDORA.pyw`, `ABRIR_*.bat`, `INSTALAR_PANDORA.bat` | `ctypes.windll.user32.MessageBoxW` em `avisar()`, `.venv/Scripts/python.exe`, `creationflags` literal, conceito `pythonw` | Lançador Linux (script + `.desktop`) chamando `python -m pandora web`, log em arquivo, erro em texto/journal — **sem** MessageBox | Nível 1: instância única + porta 4330–4339 | Não iniciado (Etapa 3) |
+| Servidor/porta | `pandora/nucleo/servidor/web.py`, `porta.py` | Nenhum estrutural: stdlib `ThreadingHTTPServer`, só `127.0.0.1`, faixa 4330–4339, credencial local, `e_minha()` portável | Manter; detector de “servidor antigo” usa `stat` portável | Nível 1 completo (subir, `/api/versao`, encerrar) | Em análise (Etapa 3) |
+| Motor HTML (Chrome/Node) | `pandora/nucleo/motion/motor_html.py:118-140`, `motor_html/render.mjs`, `animado.mjs` | `chrome()`: glob `chrome-headless-shell-win64/*.exe` + `%LOCALAPPDATA%`. `node()`: `runtime/node/node.exe` + `C:\Program Files\nodejs\node.exe`. `animado.mjs` exige aceleração ANGLE **d3d11** (Windows) | Linux: `chrome-headless-shell-linux64`, `node` do `PATH`/`runtime/node/bin/node`; `animado.mjs` no Linux exigirá GL/EGL ou falhará explicitamente (`SEM_CODIFICADOR_DA_PLACA` já é erro claro) | Nível 3: captura de quadros headless no Linux | Não iniciado (Etapa 4) |
+| Interface web | `interface/` (React/Vite), `pandora/web/nova/` (compilado) | Nenhum estrutural conhecido; compilado é distribuído pronto | Build só é preciso ao alterar a tela; conferir que compilado = fonte | Nível 2: build + servir + API | Pendente (sem Node aqui) |
+| Instalador/diagnóstico | `instalador/*.ps1`, `*.bat`, `diagnosticar.ps1`, `problemas_conhecidos.json` | PowerShell/Windows em tudo; `baixar_modelos.py` referencia `.exe` | Preservar Windows. Linux: diagnóstico **somente leitura** primeiro (§7.1), depois venv isolada, sem `sudo pip` | Diagnóstico roda e imprime matriz GPU/encoder | Não iniciado (Etapa 9; diagnóstico pode antecipar) |
+| PC fraco (CPU) | `pandora/nucleo/pc_fraco.py`, `util.py:180-207` | A trava principal é Job Object (Windows); fora dele o limite vira no-op silencioso no Linux — **não pode** virar “sucesso falso” (§6 fallback explícito) | `os.sched_setaffinity`/`nice` quando disponível, com aviso no registro; limites documentados | Medir teto aplicado no Linux | Não iniciado (Etapas 2/6) |
+| Atualização | `pandora/nucleo/atualizacao.py`, `ATUALIZAR_PANDORA.bat` | Referências a `.bat` | `git pull` portável; resto na Etapa 9 | Atualizar cópia de teste sem tocar em dados | Não iniciado |
+| Testes | `testes/__init__.py`, `test_placa.py`, `test_separacao.py` | `__init__` quebra no Linux sem `psutil` (acima); `test_separacao` passa via ferramenta avulsa ✅ | Correção Etapa 2a + novos testes de plataforma (stdlib) | Suíte roda no Linux | Implementando |
+
+## 5. Ordem de execução e próximo passo
+
+1. ✅ **Etapa 1 — Auditoria** (este documento).
+2. 🔄 **Etapa 2 — Compatibilidade** (começando): `plataforma.py` + correção do `psutil` +
+   testes de plataforma. Depois: caminhos (decisão XDG documentada), processos, logs.
+3. ⬜ Etapa 3 — Inicialização Linux (venv, servidor, lançador, navegador padrão).
+4. ⬜ Etapa 4 — Interface e motor HTML. ⬜ Etapa 5 — Áudio/FFmpeg/downloads.
+5. ⬜ Etapa 6 — GPU NVIDIA (CUDA + NVENC ponta a ponta). ⬜ Etapa 7 — AMD/Intel (VA-API, hardware real).
+6. ⬜ Etapa 8 — Fluxo completo. ⬜ Etapa 9 — Instalador `.desktop`/empacotamento.
+7. ⬜ Etapa 10 — Matriz de compatibilidade final.
+
+**Fora de escopo desta auditoria:** qualquer alteração funcional (nenhuma foi feita na Etapa 1,
+só este documento), instalação de pacotes do sistema, `sudo`, drivers — nada disso sem autorização (§2.10).
