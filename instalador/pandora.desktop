@@ -1,0 +1,11 @@
+# Exemplo: ajuste Exec= e Icon= para o caminho real da pasta do PANDORA neste computador.
+
+[Desktop Entry]
+Type=Application
+Name=PANDORA
+Comment=Estúdio de vídeo local do PANDORA
+Exec=/home/sergio/SM - Projetos/PANDORA-Studio-LINUX/ABRIR_PANDORA.sh
+Icon=/home/sergio/SM - Projetos/PANDORA-Studio-LINUX/pandora.ico
+Terminal=true
+Categories=AudioVideo;Video;
+StartupNotify=true
