@@ -4,7 +4,7 @@ Documento de rastreamento exigido por `AGENTS-PORT-LINUX.md` (§4, passo 6).
 Regra: um nível de teste (§9 do guia) só é “aprovado” com execução observada.
 O que não foi executado fica **pendente**, nunca aprovado.
 
-- **Última atualização:** 2026-12-16 — Etapas 1 (auditoria), 2 (compatibilidade), 3 (inicialização) e 4 (interface/motor HTML — parcial) concluídas.
+- **Última atualização:** 2026-12-16 — Etapas 1 (auditoria), 2 (compatibilidade), 3 (inicialização), 4 (interface/motor HTML — parcial) e 5 (áudio/FFmpeg) concluídas.
 - **Versão auditada:** PANDORA Gratuito 1.1.2 (`VERSAO.txt`), branch `main`.
 - **Classificação usada (§4.5):** `Windows` = exclusivo do Windows · `Multi` = multiplataforma ·
   `Linux OK?` = dependência que pode ter suporte Linux, a confirmar · `Adaptar` = exige substituição/adaptação.
@@ -83,9 +83,26 @@ Tudo baixado/instalado em `/tmp/opencode/audit` (sem `sudo`, sem tocar no sistem
 | Args dos `.mjs` | `--use-angle=d3d11` só quando `so !== "linux"`; trabalho antigo preservado; nenhum `--no-sandbox` ✅ |
 | `testes.test_plataforma` | **14 testes ✅** (inclui resolução do motor e leitura dos `.mjs`) |
 
+### Etapa 5 — áudio e ferramentas externas
+
+| Verificação | Resultado observado |
+|---|---|
+| `ffmpeg_exe()` padrão | `imageio-ffmpeg` 7.0.2-static — **sem** `h264_nvenc`, `h264_amf`, `h264_vaapi` (confirmado por `ffmpeg -encoders`) |
+| FFmpeg do sistema 8.1.4 | ✅ `h264_nvenc`, `hevc_nvenc`, `h264_vaapi`, `libx264`; `-hwaccel cuda` decodificou o vídeo de teste |
+| WAV sintético (2 s, 440 Hz) | ✅ criado; `duracao_midia` = 2.0; `medir_lufs` = -21.8 LUFS |
+| `normalizar_ffmpeg()` | ✅ -21.8 → **-14.0 LUFS** (alvo), 96.000 amostras, JSON gravado |
+| `tamanho_video()` | ✅ (320, 180) |
+| `info_video()` com FFmpeg empacotado | ⚠️ `cuda` falha e cai no CPU **com aviso honesto** (antes: `d3d11va` e aviso enganoso) |
+| `info_video()` com `/usr/bin/ffmpeg` + `PANDORA_PLACA=nvidia` | ✅ CUDA real, **sem aviso**, 10 quadros/320×180 |
+| `codificador()` sem encoder | ✅ falha com `ErroGPU`: “não oferece h264_nvenc … não troca por CPU em silêncio” |
+| `config.ffmpeg_exe` → `/usr/bin/ffmpeg` | ✅ `codificador()` devolve `['-c:v','h264_nvenc','-preset','p5','-tune','hq','-rc','vbr']` |
+| `yt-dlp` | ✅ importa (versão 2026.12.12) — nenhum download de terceiros feito |
+| Fontes | ✅ DejaVu/Fira/Noto presentes; build React já gerou suas TTF |
+| Dispositivo de som | `/dev/snd` presente (controlC0..2); reprodução não executada (sem Nível 3) |
+
 **Níveis do §9:** **Nível 1 aprovado** (importação, caminhos, config, subida/encerramento do servidor, porta e instância duplicada — todos executados e observados).
-**Nível 2 parcial** (build e compilado conferidos; abertura visual pendente). **Nível 3 pendente** (captura de quadros, áudio, exportação curta).
-Nível 4 (NVENC) = parcial (encoder OK; PyTorch CUDA pendente). Nível 5 = pendente.
+**Nível 2 parcial** (build e compilado conferidos; abertura visual pendente). **Nível 3 parcial** (áudio lido/normalizado; captura de quadros e exportação pendentes).
+Nível 4 (NVENC) = parcial (encoder e decode CUDA provados com FFmpeg de sistema; PyTorch CUDA pendente). Nível 5 = pendente.
 
 ## 3. Inventário de dependências
 
@@ -93,7 +110,7 @@ Nível 4 (NVENC) = parcial (encoder OK; PyTorch CUDA pendente). Nível 5 = pende
 |---|---|---|---|
 | Python base | `requirements.txt` | requests, pillow, numpy, edge-tts, imageio-ffmpeg, yt-dlp, psutil, soundfile, pyloudnorm, num2words, **pywebview 6.2.1** | Wheels Linux existem p/ maioria; pywebview exige backend GTK/Qt (§5.3) — a confirmar |
 | Python da GPU | `instalador/requisitos_gpu.txt` | transformers, easyocr, opencv, scipy… + PyTorch **fora** desta lista (instalador baixa 2.9.1 CUDA/ROCm **Windows**) | CUDA Linux: wheel oficial `download.pytorch.org/whl/cu121+` — a testar; ROCm Linux: trilha separada (§6) |
-| FFmpeg | `imageio-ffmpeg` (`util.ffmpeg_exe()`) | binário empacotado por plataforma | `Linux OK?` — wheel Linux existe; alternativa: FFmpeg do sistema validado acima |
+| FFmpeg | `imageio-ffmpeg` (`util.ffmpeg_exe()`) | binário empacotado por plataforma | ⚠️ **Etapa 5:** o do Linux é 7.0.2-static **sem NVENC/AMF/VAAPI**; o do sistema (8.1.4) tem NVENC/VAAPI. `config.ffmpeg_exe` permite apontar explicitamente |
 | Node / interface | `interface/package.json` | React 19 + Vite 8 (só build); produto compilado em `pandora/web/nova/` | `Multi` — build a testar (sem Node neste sandbox) |
 | Node / motor HTML | `motor_html/package.json` | `playwright-core` + `puppeteer-core` (usam Chrome **externo**, `job.chrome`) | `Adaptar` — resolução do Chrome está Windows-only (ver tabela §4) |
 | Instalador atual | `instalador/instalar.ps1`, `venv.ps1`, `.bat` | Python 3.12 embutido, Node 22, Chrome headless **win64**, modelos ~7 GB | `Windows` — preservar; instalador Linux é trabalho da Etapa 9 (§7 do guia) |
@@ -106,8 +123,8 @@ Nível 4 (NVENC) = parcial (encoder OK; PyTorch CUDA pendente). Nível 5 = pende
 | Caminhos/dados | `pandora/nucleo/caminhos.py:15-32` | Nenhum estrutural: `pathlib`, `PANDORA_DADOS`/`pasta_dados`, padrão = pasta do programa. Falta só a decisão XDG (§5.2) — **sem mover dados automaticamente** | Manter `PANDORA_DADOS`; instalador Linux poderá sugerir `~/.local/share/pandora-studio` como escolha explícita | Criar projeto em sandbox temporário com `PANDORA_DADOS` (Nível 1) | Em análise (Etapa 2) |
 | Camada de plataforma | `pandora/nucleo/plataforma.py` (novo, Etapa 2a) | Detecção de SO, `Scripts/` vs `bin/`, nomes de executáveis e HWAccel espalhados com condicionais Windows | Módulo pequeno só stdlib: `eh_windows/eh_linux`, `python_do_venv`, `padroes_chrome_headless`, `nome_node`, `hwaccel_decode`. **Ainda não integrado** aos chamadores (util/render/motor) — integração nas Etapas 3–6 | `testes/test_plataforma.py`: 7 testes ✅ (2026-12-16) | Fundação implementada e testada; integração pendente |
 | Detecção de GPU | `pandora/nucleo/util.py:218-261` (`_placas_windows`, `placa()`, `exigir_placa()`) | `Get-CimInstance Win32_VideoController` via PowerShell; no Linux retorna `()` → `placa()=None` → `exigir_placa()` levanta `SEM_PLACA` | `lspci`/`/sys/class/drm` + `torch.cuda.is_available()`; manter `PANDORA_PLACA`/`config.placa` como override | Nível 4: cálculo real no PyTorch + identidade/memória da RTX 3060 | Não iniciado (Etapas 2+6) |
-| Encoder por placa | `util.py:210-216` (`PLACAS`), `pandora/nucleo/pc_fraco.py:37-39` | AMD = `h264_amf` presumido. AMF é ecossistema Windows (§6 do guia); FFmpeg Linux deste host lista `h264_amf`, mas **sem prova** com GPU AMD aqui. Intel QSV ausente neste host | NVIDIA: NVENC (✅ provado acima). AMD/Intel Linux: **VA-API** (`h264_vaapi`) a validar com hardware real; nunca presumir | Codificação curta por encoder declarado (Nível 4) | NVENC parcial; demais pendentes |
-| Decode na GPU | `util.py:886-892` (`info_video`), `gpu/render_gpu.py:367-369,411,854` | `-hwaccel d3d11va` fixo (3 pontos no render + 1 no util) — inexistente no Linux | Windows mantém `d3d11va`; Linux: `cuda` (NVIDIA, ✅ decode provado) / `vaapi` (AMD/Intel, a provar) / CPU explícito | Decode curto por backend (Nível 3/4) | Não iniciado (Etapa 6) |
+| Encoder por placa | `util.py` (`PLACAS`, `encoders_do_ffmpeg`, `codificador`), `pc_fraco.py` | AMD = `h264_amf` presumido; FFmpeg empacotado no Linux **não tem** encoder de placa. Escolher sem conferir daria erro no meio do render | **Etapa 5:** conferência por `ffmpeg -encoders` (cacheada) + `config.ffmpeg_exe` para apontar FFmpeg com GPU; erro claro, sem fallback silencioso. NVIDIA NVENC provado; AMD/Intel VA-API seguem a provar | Codificação curta por encoder declarado (Nível 4) | NVIDIA parcial; demais pendentes |
+| Decode na GPU | `util.py` (`info_video`), `gpu/render_gpu.py` (3 pontos) | `info_video` usava `d3d11va` fixo (observado o aviso enganoso). Os 3 pontos do render seguem com `d3d11va` literal | **Etapa 5:** `info_video` usa `hwaccel_decode(placa())` — `cuda` ✅ provado com FFmpeg de sistema, aviso honesto sem placa. Render: pendente até a Etapa 6 (PyTorch) | Decode curto por backend no worker (Nível 4) | `info_video` corrigido; render pendente |
 | ROCm/HIP no render | `gpu/render_gpu.py:37-46` | `ctypes.WinDLL(...amdhip64*.dll).hipSetDeviceFlags` quando `torch.version.hip` | Linux: `ctypes.CDLL("libamdhip64.so")` — **só após** confirmar matriz ROCm (§6) | Import + scheduling num host ROCm real | Bloqueado (sem AMD Linux aqui) |
 | Encerrar worker GPU | `gpu/render_gpu.py:1728`, `gpu/whisper_gpu.py:153` | Nenhum: já guardado por `os.name == "nt"` (`TerminateProcess`), senão `os._exit` | Manter | Executar worker até o fim (Nível 4) | Multi ✅ (código) |
 | Limite de recursos | `util.py:150-159`, `nucleos_cpu.py` | Job Object guardado (retorna `""` fora do Windows) ✅, **mas** `mascara_nucleos` importava `psutil` antes do guarda → quebrava testes e quem chama antes da trava (`mascara_nucleos` também usado em `reinado/mapa.py:154`, `reinado/motor/exporta.py:31`) | **Feito (2a):** curto-circuito `nucleos<=0` antes do import; `psutil` só quando `fisicos` não vem dado, com fallback `os.cpu_count()`; `afinidade_atual` degrada para `"afinidade não lida"` (frase existente) | `testes.test_plataforma` ✅; `testes/__init__` agora carrega no Linux sem psutil | Corrigido e testado (2a); trava por afinidade no Linux segue pendente |
@@ -121,7 +138,7 @@ Nível 4 (NVENC) = parcial (encoder OK; PyTorch CUDA pendente). Nível 5 = pende
 | Instalador/diagnóstico | `instalador/*.ps1`, `*.bat`, `diagnosticar.ps1`, `problemas_conhecidos.json` | PowerShell/Windows em tudo; `baixar_modelos.py` referencia `.exe` | Preservar Windows. Linux: diagnóstico **somente leitura** primeiro (§7.1), depois venv isolada, sem `sudo pip` | Diagnóstico roda e imprime matriz GPU/encoder | Parcial: **venv isolada validada** ✅ (Etapa 3); diagnóstico/script Linux segue na Etapa 9 |
 | PC fraco (CPU) | `pandora/nucleo/pc_fraco.py`, `util.py:180-207` | A trava principal é Job Object (Windows); fora dele o limite vira no-op silencioso no Linux — **não pode** virar “sucesso falso” (§6 fallback explícito) | `os.sched_setaffinity`/`nice` quando disponível, com aviso no registro; limites documentados | Medir teto aplicado no Linux | Não iniciado (Etapas 2/6) |
 | Atualização | `pandora/nucleo/atualizacao.py`, `ATUALIZAR_PANDORA.bat` | Referências a `.bat` | `git pull` portável; resto na Etapa 9 | Atualizar cópia de teste sem tocar em dados | Não iniciado |
-| Testes | `testes/__init__.py`, `test_placa.py`, `test_separacao.py`, `test_plataforma.py` | `__init__` quebrava no Linux sem `psutil` (corrigido na 2a); `test_separacao` ao vivo falhava por `PIL` (venv criada na Etapa 3) | `test_plataforma.py`: **14 testes ✅** (downloads sem `winreg`, janela, resolução de Chrome/Node, args dos `.mjs`). `auditar_separacao.py --sem-servidor`: 7/7 ✅. `testes.test_separacao` **ao vivo: ✅ com a venv** — antes falhava, sem mascarar nada | Suíte completa com a venv | Nível 1 ✅; `test_placa.py` e captura seguem pendentes |
+| Testes | `testes/__init__.py`, `test_placa.py`, `test_separacao.py`, `test_plataforma.py` | `__init__` quebrava no Linux sem `psutil` (corrigido na 2a); `test_separacao` ao vivo falhava por `PIL` (venv criada na Etapa 3) | `test_plataforma.py`: **18 testes ✅** (downloads, janela, motor HTML, encoders, `ffmpeg_exe` configurável). `auditar_separacao.py --sem-servidor`: 7/7 ✅. `testes.test_separacao` ao vivo: ✅ com a venv | Suíte completa com a venv | Nível 1 ✅; `test_placa.py` e captura seguem pendentes |
 
 ## 5. Ordem de execução e próximo passo
 
@@ -131,8 +148,9 @@ Nível 4 (NVENC) = parcial (encoder OK; PyTorch CUDA pendente). Nível 5 = pende
 3. ✅ **Etapa 3 — Inicialização Linux**: venv isolada, servidor real em `127.0.0.1`, API com
    credencial, instância duplicada, navegador padrão/`--app=`. Nível 1 aprovado.
    **Pendente:** launchers `.sh`/`.desktop` (Etapa 9) e bind confirmado por ferramenta de rede.
-4. 🔄 Etapa 4 — Interface e motor HTML: build ✅, compilado conferido ✅, resolução de Chrome/Node ✅; **captura pendente** (Chrome não abre neste sandbox — repetir no host, sem desarmar segurança). Depois: Etapa 5 — Áudio/FFmpeg/downloads.
-5. ⬜ Etapa 6 — GPU NVIDIA (CUDA + NVENC ponta a ponta). ⬜ Etapa 7 — AMD/Intel (VA-API, hardware real).
+4. 🔄 Etapa 4 — build ✅, compilado conferido ✅, resolução de Chrome/Node ✅; **captura pendente** (Chrome não abre neste sandbox — repetir no host, sem desarmar segurança).
+5. ✅ Etapa 5 — áudio/FFmpeg: LUFS ✅, decode CUDA ✅, `config.ffmpeg_exe` ✅, 18 testes. **Pendente:** reprodução de som e exportação (Nível 3).
+6. ⬜ Etapa 6 — GPU NVIDIA (PyTorch CUDA + NVENC ponta a ponta, incluindo os 3 `-hwaccel` do render). ⬜ Etapa 7 — AMD/Intel (VA-API, hardware real).
 6. ⬜ Etapa 8 — Fluxo completo. ⬜ Etapa 9 — Instalador `.desktop`/empacotamento.
 7. ⬜ Etapa 10 — Matriz de compatibilidade final.
 

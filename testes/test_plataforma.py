@@ -48,6 +48,42 @@ class TestNucleosSemPsutil(unittest.TestCase):
         self.assertIsInstance(afinidade_atual(), str)  # real no Windows; "não lida" sem psutil, nunca inventada
 
 
+class TestFfmpegNoLinux(unittest.TestCase):
+    def test_encoders_reais_do_ffmpeg_empacotado(self):
+        from pandora.nucleo.util import encoders_do_ffmpeg
+
+        encoders = encoders_do_ffmpeg()
+        self.assertIn("libx264", encoders)
+        self.assertIn("aac", encoders)
+        if not (os.name == "nt" or plataforma.eh_windows()):
+            self.assertNotIn("h264_nvenc", encoders)  # constatado: imageio-ffmpeg Linux não traz GPU
+
+    def test_codificador_sem_encoder_falha_com_motivo(self):
+        from pandora.nucleo.util import ErroGPU, codificador
+
+        with mock.patch.dict(os.environ, {"PANDORA_PLACA": "nvidia"}), self.assertRaises(ErroGPU) as e:
+            codificador()
+        self.assertIn("não oferece h264_nvenc", str(e.exception))
+
+    def test_config_pode_apontar_ffmpeg_com_placa(self):
+        from pandora.nucleo import config, util
+
+        if not Path("/usr/bin/ffmpeg").is_file():
+            self.skipTest("sem FFmpeg de sistema neste ambiente")
+        util.encoders_do_ffmpeg.cache_clear()  # a consulta anterior pode ter sido com o FFmpeg empacotado
+        with mock.patch.object(config, "cfg", return_value={"ffmpeg_exe": "/usr/bin/ffmpeg"}):
+            self.assertEqual(util.ffmpeg_exe(), "/usr/bin/ffmpeg")
+            self.assertIn("h264_nvenc", util.encoders_do_ffmpeg())
+        util.encoders_do_ffmpeg.cache_clear()
+
+    def test_hwaccel_por_placa_e_sistema(self):
+        self.assertEqual(plataforma.hwaccel_decode("nvidia", "linux"), "cuda")
+        self.assertEqual(plataforma.hwaccel_output("nvidia", "linux"), "")
+        self.assertEqual(plataforma.hwaccel_decode("amd", "linux"), "vaapi")
+        self.assertEqual(plataforma.hwaccel_output("amd", "windows"), "d3d11")
+        self.assertEqual(plataforma.hwaccel_decode(None, "linux"), "")
+
+
 class TestMotorHtmlNoLinux(unittest.TestCase):
     """Resolução de executáveis com arquivos sintéticos — sem baixar nem executar navegador."""
 

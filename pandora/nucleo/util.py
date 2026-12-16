@@ -107,6 +107,15 @@ def registro_do_projeto(pasta: Path):
 
 
 def ffmpeg_exe() -> str:
+    """FFmpeg do PANDORA. Por padrão o empacotado pelo imageio (como no Windows). No Linux esse binário não traz
+    NVENC/VAAPI: quem tiver um FFmpeg de sistema com a placa pode apontar `ffmpeg_exe` em config.json — a escolha é
+    explícita e `codificador()` confere o encoder antes de usar. Nunca troca sozinho para o FFmpeg do sistema."""
+    from .config import cfg
+    import shutil
+
+    escolhido = cfg().get("ffmpeg_exe")
+    if escolhido and (Path(escolhido).is_file() or shutil.which(escolhido)):
+        return escolhido
     import imageio_ffmpeg
 
     return imageio_ffmpeg.get_ffmpeg_exe()
@@ -275,15 +284,32 @@ def exigir_placa() -> str:
     return p
 
 
+@functools.lru_cache(maxsize=1)
+def encoders_do_ffmpeg() -> frozenset[str]:
+    """Codificadores que o FFmpeg em uso realmente oferece (uma consulta por processo)."""
+    try:
+        r = subprocess.run([ffmpeg_exe(), "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return frozenset()
+    return frozenset(re.findall(r"^\s*\S+\s+([a-z0-9_]+)\s", r.stdout, re.M))
+
+
 def codificador(codec: str = "h264") -> list[str]:
-    """FFmpeg do codificador da placa, sem a taxa (quem chama põe -b:v/-maxrate); o perfil_gpu medido vale só na mesma placa."""
+    """FFmpeg do codificador da placa, sem a taxa (quem chama põe -b:v/-maxrate); o perfil_gpu medido vale só na mesma placa.
+    No Linux confere se o FFmpeg tem o encoder antes de escolhê-lo: sem isso o erro só aparecia no meio do render."""
     from . import pc_fraco
     if pc_fraco.ligado():  # 11/12: o chip de vídeo do PC (AMF, NVENC, QuickSync, Windows) ou, sem nenhum, o processador limitado
         return pc_fraco.codificador(codec)
     p = exigir_placa()
+    enc = PLACAS[p][codec]
+    from .plataforma import eh_windows
+
+    if not eh_windows() and enc not in encoders_do_ffmpeg():
+        raise ErroGPU(f"O FFmpeg em {ffmpeg_exe()} não oferece {enc}, necessário para {PLACAS[p]['nome']} no Linux. "
+                      "Use um FFmpeg Linux com o encoder da placa; o PANDORA não troca por CPU em silêncio.")
     from .config import cfg
     perfil = cfg().get("perfil_gpu") or {}
-    return ["-c:v", PLACAS[p][codec], *(perfil.get("args") if perfil.get("placa") == p and perfil.get("args") else PLACAS[p]["args"])]
+    return ["-c:v", enc, *(perfil.get("args") if perfil.get("placa") == p and perfil.get("args") else PLACAS[p]["args"])]
 
 
 def python_gpu() -> str:
@@ -883,19 +909,27 @@ def _rodar_gpu(script: str, *args: str, timeout: int = 6 * 3600, tentativas: int
 
 
 def info_video(caminho: Path) -> dict:
-    """Decodifica o arquivo inteiro NA GPU (d3d11va) e devolve duração, quadros, resolução e áudio.
+    """Decodifica o arquivo inteiro NA GPU e devolve duração, quadros, resolução e áudio. O acelerador é o do sistema:
+    d3d11va no Windows, cuda na NVIDIA Linux, vaapi em AMD/Intel; sem placa, sem `-hwaccel` e o motivo dito no registro.
     Prazo proporcional à duração (auditoria 11/12): o decodificador da placa pendurado no driver segurava a produção sem
     fim. Estourou: confere só o arquivo (-c copy, sem decodificar), com o motivo em "erros"."""
     duracao = duracao_midia(caminho)
     prazo = max(120.0, 2 * duracao) if duracao else 1800.0
     from .pc_fraco import ligado  # modo PC fraco: sem o formato preso à placa, o FFmpeg decodifica sem ela se faltar
-    cmd = [ffmpeg_exe(), "-hide_banner", "-hwaccel", "d3d11va", *([] if ligado() else ["-hwaccel_output_format", "d3d11"]),
+    from .plataforma import hwaccel_decode, hwaccel_output
+
+    acel = hwaccel_decode(placa())
+    cmd = [ffmpeg_exe(), "-hide_banner", *(["-hwaccel", acel] if acel else []),
+           *([] if not acel or ligado() else ["-hwaccel_output_format", hwaccel_output(placa())]),
            "-i", str(caminho), "-map", "0:v:0", "-f", "null", "-"]
-    quem = "o decodificador da placa"
+    quem = "o decodificador da placa" if acel else "a leitura no processador"
     try:
         p = subprocess.run(cmd, capture_output=True, timeout=prazo)
         if p.returncode:  # a placa não leu o vídeo: uma repetição no processador, dita no registro (o prazo estourado cai no except)
-            log(f"  {Path(caminho).name}: a leitura pela placa falhou; repetindo uma vez sem a decodificação da placa (no processador)")
+            if acel:
+                log(f"  {Path(caminho).name}: o decodificador da placa ({acel}) falhou; repetindo uma vez no processador")
+            else:
+                log(f"  {Path(caminho).name}: sem aceleração de placa disponível; conferindo de novo no processador")
             quem = "a leitura no processador"
             p = subprocess.run(sem_decodificacao_da_placa(cmd), capture_output=True, timeout=prazo)
         aviso = ""

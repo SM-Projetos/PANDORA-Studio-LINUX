@@ -60,6 +60,12 @@ def nomes_navegador_app(sistema: str | None = None) -> tuple[str, ...]:
     return ("google-chrome", "chromium", "chromium-browser", "brave-browser", "microsoft-edge")
 
 
+def hwaccel_output(placa: str | None, sistema: str | None = None) -> str:
+    """Formato de saída do decodificador na GPU: só o Windows pede `d3d11`. No Linux o FFmpeg já entrega
+    o formato da placa (NV12/VAAPI); pedir `d3d11` ali é erro."""
+    return "d3d11" if hwaccel_decode(placa, sistema) == "d3d11va" else ""
+
+
 def hwaccel_decode(placa: str | None, sistema: str | None = None) -> str:
     """Decode de vídeo na placa, por sistema: `d3d11va` no Windows (como hoje), `cuda` (NVIDIA) ou
     `vaapi` (AMD/Intel) no Linux. `""` = sem HWAccel (quem chamou trata como CPU explícito, com aviso).
