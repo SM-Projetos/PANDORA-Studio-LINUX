@@ -26,14 +26,20 @@ class TestCodificador(unittest.TestCase):
     def _com(self, placa):
         return mock.patch.dict(os.environ, {"PANDORA_PLACA": placa})
 
+    def _encoders(self):
+        """Estes testes são da ESCOLHA do encoder; a conferência real do FFmpeg está em test_plataforma.
+        No Linux o FFmpeg empacotado não tem encoder de placa, então isolamos essa responsabilidade aqui."""
+        return mock.patch.object(util, "encoders_do_ffmpeg",
+                                 return_value=frozenset({"h264_nvenc", "hevc_nvenc", "h264_amf", "hevc_amf"}))
+
     def test_nvidia_usa_nvenc(self):
-        with self._com("nvidia"):
+        with self._com("nvidia"), self._encoders():
             self.assertEqual(util.placa(), "nvidia")
             self.assertEqual(util.codificador()[:2], ["-c:v", "h264_nvenc"])
             self.assertEqual(util.codificador("hevc")[:2], ["-c:v", "hevc_nvenc"])
 
     def test_amd_continua_amf(self):
-        with self._com("amd"):
+        with self._com("amd"), self._encoders():
             self.assertEqual(util.codificador(), ["-c:v", "h264_amf", "-quality", "quality", "-rc", "vbr_peak"])
 
     def test_nenhum_codificador_de_processador(self):
@@ -55,7 +61,7 @@ class TestCodificador(unittest.TestCase):
         def falso(cmd, env, *a):
             visto.update(env)
             return 0, "", ""
-        with self._com("nvidia"), mock.patch.object(util, "_executar_vigiado", falso), \
+        with self._com("nvidia"), self._encoders(), mock.patch.object(util, "_executar_vigiado", falso), \
                 mock.patch.object(util, "python_gpu", lambda: "python"), mock.patch.object(util, "esperar_ram", lambda *a: None):
             util._rodar_gpu("render_gpu.py", "x.json")
         self.assertIn("h264_nvenc", visto["PANDORA_CODIFICADOR"])
@@ -88,7 +94,9 @@ class TestAjusteGpu(unittest.TestCase):
 
     def test_perfil_so_vale_para_a_mesma_placa(self):
         perfil = {"perfil_gpu": {"placa": "nvidia", "args": ["-preset", "p7", "-tune", "hq", "-rc", "vbr"]}}
-        with mock.patch("pandora.nucleo.config.cfg", lambda: perfil):
+        with mock.patch("pandora.nucleo.config.cfg", lambda: perfil), \
+             mock.patch.object(util, "encoders_do_ffmpeg",
+                               return_value=frozenset({"h264_nvenc", "h264_amf"})):
             with mock.patch.dict(os.environ, {"PANDORA_PLACA": "nvidia"}):
                 self.assertEqual(util.codificador(), ["-c:v", "h264_nvenc", "-preset", "p7", "-tune", "hq", "-rc", "vbr"])
             with mock.patch.dict(os.environ, {"PANDORA_PLACA": "amd"}):  # trocou de placa: volta ao padrão dela
