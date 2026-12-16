@@ -5,7 +5,9 @@
 >
 > 🚧 O port está em desenvolvimento. O objetivo é adaptar a instalação, as dependências, o processamento de GPU e os componentes específicos do Windows para permitir a execução nativa no Linux, preservando o máximo possível das funcionalidades originais.
 >
-> **Status:** ainda não representa uma versão Linux pronta para uso. A compatibilidade será implementada e testada progressivamente.
+> **Status:** ainda não representa uma versão Linux pronta para uso. Já foram verificados com execução real: servidor local/API (Nível 1), build da interface, áudio/FFmpeg e **render com NVENC em NVIDIA (Nível 4)**. Seguem pendentes a captura de quadros do motor HTML e o fluxo completo de vídeo (Níveis 3 e 5). AMD/Intel não foram declarados compatíveis.
+>
+> Documentação do port: [`AGENTS-PORT-LINUX.md`](AGENTS-PORT-LINUX.md) (regras), [`docs/PORT-LINUX-STATUS.md`](docs/PORT-LINUX-STATUS.md) (auditoria passo a passo), [`docs/PORT-LINUX-MATRIZ.md`](docs/PORT-LINUX-MATRIZ.md) (matriz final), [`INSTALAR-LINUX.md`](INSTALAR-LINUX.md) (instalação manual) e [`ABRIR_PANDORA.sh`](ABRIR_PANDORA.sh) (launcher). Diagnóstico somente leitura: `python3 instalador/diagnosticar_linux.py`.
 
 ---
 

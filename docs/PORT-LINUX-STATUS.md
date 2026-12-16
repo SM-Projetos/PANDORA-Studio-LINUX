@@ -4,7 +4,7 @@ Documento de rastreamento exigido por `AGENTS-PORT-LINUX.md` (§4, passo 6).
 Regra: um nível de teste (§9 do guia) só é “aprovado” com execução observada.
 O que não foi executado fica **pendente**, nunca aprovado.
 
-- **Última atualização:** 2026-12-16 — Etapas 1-6 e 9 (parcial) concluídas; Etapa 6 NVIDIA aprovada com GPU real.
+- **Última atualização:** 2026-12-16 — Etapas 1-6, 9 (parcial) e 10 concluídas; Etapa 6 NVIDIA aprovada com GPU real. Matriz final em `docs/PORT-LINUX-MATRIZ.md`.
 - **Versão auditada:** PANDORA Gratuito 1.1.2 (`VERSAO.txt`), branch `main`.
 - **Classificação usada (§4.5):** `Windows` = exclusivo do Windows · `Multi` = multiplataforma ·
   `Linux OK?` = dependência que pode ter suporte Linux, a confirmar · `Adaptar` = exige substituição/adaptação.
@@ -168,7 +168,7 @@ Ambiente em `/home/sergio/.cache/pandora-port-audit/venv` (fora do repo; `/tmp` 
 6. ✅ Etapa 6 — GPU NVIDIA **aprovada**: PyTorch 2.9.1+cu128, RTX 3060 detectada, matmul real, worker de render com NVENC (1920×1080, `h264_nvenc`). Ambiente em `/home/sergio/.cache/pandora-port-audit/venv` (o `/tmp` é tmpfs de 3,2 GB — sem espaço). ⬜ Etapa 7 — AMD/Intel (sem hardware aqui; VA-API a provar).
 7. ⬜ Etapa 8 — Fluxo completo (dependente da captura de quadros do Chrome num desktop Linux).
 8. 🔄 Etapa 9 — instalador/launcher: diagnóstico somente leitura ✅, `ABRIR_PANDORA.sh` ✅, `.desktop` de exemplo ✅, `INSTALAR-LINUX.md` ✅. Instalação automática de modelos/hash e empacotamento seguem pendentes — não escolher formato antes de validar dependências (§7 do guia).
-9. ⬜ Etapa 10 — Matriz de compatibilidade final.
+9. ✅ Etapa 10 — Matriz de compatibilidade em `docs/PORT-LINUX-MATRIZ.md`, com níveis 1-5, evidências, pendências e decisões registradas. README atualizado com os links do port.
 
 **Fora de escopo desta auditoria:** qualquer alteração funcional (nenhuma foi feita na Etapa 1,
 só este documento), instalação de pacotes do sistema, `sudo`, drivers — nada disso sem autorização (§2.10).
