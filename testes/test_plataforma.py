@@ -5,6 +5,7 @@ sem psutil. Só biblioteca padrão — roda em qualquer Python, com ou sem as de
 import os
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from pandora.nucleo import plataforma
 from pandora.nucleo.nucleos_cpu import afinidade_atual, mascara_nucleos
@@ -44,6 +45,41 @@ class TestNucleosSemPsutil(unittest.TestCase):
 
     def test_afinidade_degrada_para_frase_existente(self):
         self.assertIsInstance(afinidade_atual(), str)  # real no Windows; "não lida" sem psutil, nunca inventada
+
+
+class TestJanelaNoLinux(unittest.TestCase):
+    def test_sem_chromium_usa_navegador_padrao(self):
+        from pandora.nucleo.servidor import web
+
+        with mock.patch.object(web.shutil, "which", return_value=None), \
+             mock.patch.object(web, "webbrowser") as navegador, \
+             mock.patch.object(web, "cfg", return_value={}):
+            web.abrir_janela("http://127.0.0.1:4330/")
+        navegador.open.assert_called_once_with("http://127.0.0.1:4330/")
+
+    def test_com_chromium_no_path_abre_modo_app(self):
+        from pandora.nucleo.servidor import web
+
+        with mock.patch.object(web.shutil, "which", side_effect=lambda n: "/usr/bin/chromium" if n == "chromium" else None), \
+             mock.patch.object(web.subprocess, "Popen") as popen, \
+             mock.patch.object(web, "cfg", return_value={}):
+            web.abrir_janela("http://127.0.0.1:4330/")
+        args = popen.call_args.args[0]
+        self.assertEqual(args[0], "/usr/bin/chromium")
+        self.assertIn("--app=http://127.0.0.1:4330/", args)
+
+    def test_windows_mantem_candidatos_de_caminho_absoluto(self):
+        self.assertEqual(plataforma.nomes_navegador_app("windows"), ())  # ramo Windows fica em web.NAVEGADORES_APP
+        self.assertIn("google-chrome", plataforma.nomes_navegador_app("linux"))
+
+
+class TestDownloadsNoServidor(unittest.TestCase):
+    def test_pasta_downloads_sem_winreg_no_linux(self):
+        # importar o web puxa o servidor inteiro; no Linux ele precisa importar (antes: winreg sem guarda)
+        from pandora.nucleo.servidor import web
+
+        self.assertEqual(web.pasta_downloads(), Path.home() / "Downloads")
+        self.assertEqual(web.coletar_downloads(), 0)  # thread do vigia pode rodar sem morrer
 
 
 if __name__ == "__main__":

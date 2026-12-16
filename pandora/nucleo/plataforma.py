@@ -52,6 +52,14 @@ def nome_node(sistema: str | None = None) -> str:
     return "node.exe" if _sistema(sistema) == "windows" else "node"
 
 
+def nomes_navegador_app(sistema: str | None = None) -> tuple[str, ...]:
+    """ executáveis procurados no PATH para abrir a interface em modo aplicativo (sem barra de endereço).
+    No Windows os caminhos absolutos ficam no chamador (`web.NAVEGADORES_APP`), preservados como estão."""
+    if _sistema(sistema) == "windows":
+        return ()
+    return ("google-chrome", "chromium", "chromium-browser", "brave-browser", "microsoft-edge")
+
+
 def hwaccel_decode(placa: str | None, sistema: str | None = None) -> str:
     """Decode de vídeo na placa, por sistema: `d3d11va` no Windows (como hoje), `cuda` (NVIDIA) ou
     `vaapi` (AMD/Intel) no Linux. `""` = sem HWAccel (quem chamou trata como CPU explícito, com aviso).

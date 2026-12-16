@@ -1914,15 +1914,20 @@ _ROTAS_POST = [
 
 
 def pasta_downloads() -> Path:
-    """Pasta Downloads real do Windows (pode ter sido movida para outro disco)."""
+    """Pasta Downloads de verdade: a do registro no Windows (pode ter sido movida para outro disco),
+    ~/Downloads no Linux. `pasta_downloads` do config manda em ambos (Etapa 2 do port Linux)."""
     if cfg().get("pasta_downloads"):
         return Path(cfg()["pasta_downloads"])
-    try:
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders") as k:
-            return Path(winreg.QueryValueEx(k, "{374DE290-123F-4565-9164-39C4925E467B}")[0])
-    except OSError:
-        return Path.home() / "Downloads"
+    from ..plataforma import eh_windows
+
+    if eh_windows():
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders") as k:
+                return Path(winreg.QueryValueEx(k, "{374DE290-123F-4565-9164-39C4925E467B}")[0])
+        except (OSError, ImportError):
+            pass
+    return Path.home() / "Downloads"  # Linux: XDG_DOWNLOAD_DIR pendente (não presumido); config pode escolher outra
 
 
 RE_BAIXADA = re.compile(r"pandora__([\w\-]+)__(cena_\d{1,4})(?: \(\d+\))?\.(png|jpe?g|webp|mp4|webm|mov)$", re.I)  # vídeo do Flow também
@@ -1971,11 +1976,18 @@ def tamanho_da_janela(largura_tela: int, altura_tela: int) -> tuple[int, int]:
 
 
 def abrir_janela(url: str) -> None:
-    """Janela própria do PANDORA: modo aplicativo do Chromium (sem barra de endereço nem abas), com perfil separado
-    para não se misturar com o navegador do dia a dia. Sem nenhum Chromium instalado, abre no navegador padrão."""
-    candidatos = [cfg().get("janela_navegador"), os.path.join(os.environ.get("LOCALAPPDATA", ""),
-                  r"BraveSoftware\Brave-Browser\Application\brave.exe"), *NAVEGADORES_APP]
-    exe = next((c for c in candidatos if c and Path(c).is_file()), None)
+    """Abre a interface em modo aplicativo (sem barra de endereço nem abas), com perfil separado para não se misturar
+    com o navegador do dia a dia. Windows: os mesmos caminhos de sempre. Linux: os Chromium do PATH; sem nenhum,
+    abre no navegador padrão (alternativa documentada no §5.3 do AGENTS-PORT-LINUX.md)."""
+    from ..plataforma import eh_windows, nomes_navegador_app
+
+    if eh_windows():
+        candidatos = [cfg().get("janela_navegador"), os.path.join(os.environ.get("LOCALAPPDATA", ""),
+                      r"BraveSoftware\Brave-Browser\Application\brave.exe"), *NAVEGADORES_APP]
+        exe = next((c for c in candidatos if c and Path(c).is_file()), None)
+    else:
+        exe = cfg().get("janela_navegador") or next((c for n in nomes_navegador_app()
+                                                     if (c := shutil.which(n))), None)
     if not exe:
         webbrowser.open(url)
         return

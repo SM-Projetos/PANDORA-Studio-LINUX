@@ -4,7 +4,7 @@ Documento de rastreamento exigido por `AGENTS-PORT-LINUX.md` (§4, passo 6).
 Regra: um nível de teste (§9 do guia) só é “aprovado” com execução observada.
 O que não foi executado fica **pendente**, nunca aprovado.
 
-- **Última atualização:** 2026-12-16 — Etapa 1 (auditoria) concluída; Etapa 2 iniciada.
+- **Última atualização:** 2026-12-16 — Etapas 1 (auditoria), 2a (compatibilidade) e 3 (inicialização Linux) concluídas.
 - **Versão auditada:** PANDORA Gratuito 1.1.2 (`VERSAO.txt`), branch `main`.
 - **Classificação usada (§4.5):** `Windows` = exclusivo do Windows · `Multi` = multiplataforma ·
   `Linux OK?` = dependência que pode ter suporte Linux, a confirmar · `Adaptar` = exige substituição/adaptação.
@@ -18,7 +18,7 @@ O que não foi executado fica **pendente**, nunca aprovado.
 | Sessão gráfica | Wayland, KDE (`XDG_SESSION_TYPE=wayland`) | ambiente |
 | GPU | NVIDIA GeForce RTX 3060 LHR (GA106), `01:00.0 VGA` | `lspci` |
 | Disco livre | 403 GB de 954 GB | `df -h .` |
-| Python **neste sandbox** | 3.14.10, **sem** `pip`, sem `torch`, sem `webview` | `python3 -c` |
+| Python **neste sandbox** | 3.14.10 (sem pip no sistema, mas **venv criada** em `/tmp/opencode/audit/probevenv` com pip 26.2.2 e **todos** os pacotes de `requirements.txt` instalados — incluindo `pywebview 6.2.1`). `torch` ainda ausente (Etapa 6) | `python3 -m venv`, `pip install -r requirements.txt` |
 | Node **neste sandbox** | ausente (`node`/`npm` não encontrados) | `which` |
 | FFmpeg do sistema | 8.1.4 (`/usr/bin/ffmpeg`), com `--enable-vaapi --enable-amf` e NVENC | `ffmpeg -version` |
 | Drivers GPU neste sandbox | `nvidia-smi` ausente; `/dev/dri/renderD128` presente | `ls /dev/dri` |
@@ -46,7 +46,26 @@ O que não foi executado fica **pendente**, nunca aprovado.
 | Decode VAAPI | `ffmpeg -hwaccel vaapi -i … -f null -` (sem `-vaapi_device`) | ⚠️ exit 0, mas sem dispositivo explícito é **inconclusivo** — repetir com `/dev/dri/renderD128` |
 | `shell=True` no código | busca em `*.py/*.mjs/*.js` | ✅ 0 ocorrências |
 
-**Níveis do §9:** Nível 1 = parcial (caminhos/porta OK; servidor precisa de venv).
+### Etapa 3 — inicialização Linux (servidor real, venv temporária)
+
+Tudo em `PANDORA_DADOS=/tmp/opencode/audit/dados` — **nenhum dado do usuário tocado**.
+
+| Verificação | Resultado observado |
+|---|---|
+| `pip install -r requirements.txt` na venv | ✅ todos os pacotes (Python 3.14), incluindo pywebview |
+| `from pandora.nucleo.servidor import web` | ✅ OK (antes falhava por `PIL`) |
+| Subida: `python -m pandora web --sem-navegador` | ✅ `PANDORA aberto em http://127.0.0.1:4330/` |
+| Thread `_vigiar_downloads` | ❌ morria com `ModuleNotFoundError: winreg` → **corrigido** (guarda por `eh_windows()` + `except ImportError`); servidor final: 0 tracebacks ✅ |
+| `GET /` e `GET /nova/` | ✅ 200 / 200 |
+| `/api/versao` com credencial / sem / com Host errado | ✅ 200 / 401 / 403 |
+| `/api/projetos` com credencial | ✅ 200 |
+| `/api/desligar` (POST) | ✅ 200, processo encerrou |
+| `testes.test_separacao` ao vivo (com a venv) | ✅ 1 teste OK — antes falhava por `PIL`, sem alterar o teste |
+| Segunda instância com o mesmo `PANDORA_DADOS` | ✅ detectou “PANDORA já está ligado” e saiu sem derrubar a primeira (msg “abrindo a janela” aparece mesmo com `--sem-navegador`; comportamento preexistente, inofensivo) |
+| Bind | Código fixo em `127.0.0.1` (`ThreadingHTTPServer(("127.0.0.1", PORTA))`); não foi possível confirmar por `ss`/`netstat` **neste sandbox** (Ferramentas ausentes) — registrado como pendente de confirmação |
+| `abrir_janela` no Linux | Nenhum Chromium no PATH do sandbox → `webbrowser.open` (via `xdg-open`); ramo `--app=` testado por mock. Sem abertura visual real (pendente Nível 2) |
+
+**Níveis do §9:** **Nível 1 aprovado** (importação, caminhos, config, subida/encerramento do servidor, porta e instância duplicada — todos executados e observados).
 Nível 4 (NVENC) = parcial (encoder OK; PyTorch CUDA pendente). Níveis 2, 3, 5 = pendentes.
 
 ## 3. Inventário de dependências
@@ -75,23 +94,24 @@ Nível 4 (NVENC) = parcial (encoder OK; PyTorch CUDA pendente). Níveis 2, 3, 5 
 | Limite de recursos | `util.py:150-159`, `nucleos_cpu.py` | Job Object guardado (retorna `""` fora do Windows) ✅, **mas** `mascara_nucleos` importava `psutil` antes do guarda → quebrava testes e quem chama antes da trava (`mascara_nucleos` também usado em `reinado/mapa.py:154`, `reinado/motor/exporta.py:31`) | **Feito (2a):** curto-circuito `nucleos<=0` antes do import; `psutil` só quando `fisicos` não vem dado, com fallback `os.cpu_count()`; `afinidade_atual` degrada para `"afinidade não lida"` (frase existente) | `testes.test_plataforma` ✅; `testes/__init__` agora carrega no Linux sem psutil | Corrigido e testado (2a); trava por afinidade no Linux segue pendente |
 | Processos filhos | `util.py:669-700` (`abrir_solto`, `rodar_com_prazo`), 16 arquivos com `creationflags` | Usos via `getattr(CREATE_NO_WINDOW, 0)` são seguros no Linux (0). **Exceções literais:** `PANDORA.pyw` (`0x08000008`) e `util.py:226` (só alcançável no Windows) | Trocar literal do `PANDORA.pyw` por `getattr` na Etapa 3; `shell=True` = 0 ✅ | Subir servidor filho no Linux (Nível 1) | Em análise |
 | Janela própria | `pandora/nucleo/servidor/janela_propria.py` (inteiro), `pywebview==6.2.1` | 100% Windows: WebView2, WinForms (`NotifyIcon`/bandeja), `dwmapi`, `user32`, `pythonnet` | Fallback já existe: `abrir()` retorna `False` → `web.abrir_janela()` → `webbrowser`. pywebview 6.x no Linux usa GTK/WebKitGTK ou Qt — **a confirmar** (§5.3) | Abrir interface no navegador padrão (Nível 2); depois avaliar backend GTK | Não iniciado (Etapa 3) |
-| Janela no navegador | `pandora/nucleo/servidor/web.py:1962-1991` (`abrir_janela`) | Candidatos só `C:\…\brave.exe/msedge.exe/chrome.exe` + `%LOCALAPPDATA%`; `GetSystemMetrics` protegido por `try/except` (cai para 1500×1080) ✅ degradação parcial | Linux: procurar `google-chrome`, `chromium`, `brave-browser`, `microsoft-edge` no `PATH` (modo `--app=`); sem nenhum, `webbrowser.open` (já funciona) | Nível 2: `--app` abre, API responde | Não iniciado (Etapa 3) |
-| Entrada/lançador | `PANDORA.pyw`, `ABRIR_*.bat`, `INSTALAR_PANDORA.bat` | `ctypes.windll.user32.MessageBoxW` em `avisar()`, `.venv/Scripts/python.exe`, `creationflags` literal, conceito `pythonw` | Lançador Linux (script + `.desktop`) chamando `python -m pandora web`, log em arquivo, erro em texto/journal — **sem** MessageBox | Nível 1: instância única + porta 4330–4339 | Não iniciado (Etapa 3) |
-| Servidor/porta | `pandora/nucleo/servidor/web.py`, `porta.py` | Nenhum estrutural: stdlib `ThreadingHTTPServer`, só `127.0.0.1`, faixa 4330–4339, credencial local, `e_minha()` portável | Manter; detector de “servidor antigo” usa `stat` portável | Nível 1 completo (subir, `/api/versao`, encerrar) | Em análise (Etapa 3) |
+| Janela no navegador | `pandora/nucleo/servidor/web.py` (`abrir_janela`), `plataforma.nomes_navegador_app` | Candidatos só `C:\…\brave.exe/msedge.exe/chrome.exe` + `%LOCALAPPDATA%`; `GetSystemMetrics` protegido por `try/except` (cai para 1500×1080) ✅ degradação parcial | **Feito (Etapa 3):** ramo Windows intacto; Linux procura Chromium no `PATH` (`--app=`) e cai para `webbrowser.open`. 2 testes com mock ✅; abertura visual segue pendente | Nível 2: abrir de verdade num desktop Linux | Implementado; teste visual pendente |
+| Entrada/lançador | `PANDORA.pyw`, `ABRIR_*.bat`, `INSTALAR_PANDORA.bat` | `ctypes.windll.user32.MessageBoxW` em `avisar()`, `.venv/Scripts/python.exe`, `creationflags` literal, conceito `pythonw`. **Não executado no Linux**; o caminho portável é `python -m pandora web --sem-navegador` (✅ testado) | `plataforma.python_do_venv()` já calcula `.venv/bin/python` (testado). Lançador `.sh`/`.desktop` na Etapa 9, chamando o módulo com log em arquivo e erro em texto — sem MessageBox | Nível 1: ✅ instância única + porta 4330 (servidor real) | Caminho Python ✅; launchers Windows preservados, Linux pendente (Etapa 9) |
+| Servidor/porta | `pandora/nucleo/servidor/web.py`, `porta.py` | Nenhum estrutural: stdlib `ThreadingHTTPServer`, só `127.0.0.1`, faixa 4330–4339, credencial local, `e_minha()` portável | Mantido sem alteração | **Nível 1 executado:** subir, `/api/versao` (200/401/403), `/api/projetos`, `/api/desligar`, instância duplicada ✅ | ✅ aprovado (Etapa 3) |
 | Motor HTML (Chrome/Node) | `pandora/nucleo/motion/motor_html.py:118-140`, `motor_html/render.mjs`, `animado.mjs` | `chrome()`: glob `chrome-headless-shell-win64/*.exe` + `%LOCALAPPDATA%`. `node()`: `runtime/node/node.exe` + `C:\Program Files\nodejs\node.exe`. `animado.mjs` exige aceleração ANGLE **d3d11** (Windows) | Linux: `chrome-headless-shell-linux64`, `node` do `PATH`/`runtime/node/bin/node`; `animado.mjs` no Linux exigirá GL/EGL ou falhará explicitamente (`SEM_CODIFICADOR_DA_PLACA` já é erro claro) | Nível 3: captura de quadros headless no Linux | Não iniciado (Etapa 4) |
 | Interface web | `interface/` (React/Vite), `pandora/web/nova/` (compilado) | Nenhum estrutural conhecido; compilado é distribuído pronto | Build só é preciso ao alterar a tela; conferir que compilado = fonte | Nível 2: build + servir + API | Pendente (sem Node aqui) |
-| Instalador/diagnóstico | `instalador/*.ps1`, `*.bat`, `diagnosticar.ps1`, `problemas_conhecidos.json` | PowerShell/Windows em tudo; `baixar_modelos.py` referencia `.exe` | Preservar Windows. Linux: diagnóstico **somente leitura** primeiro (§7.1), depois venv isolada, sem `sudo pip` | Diagnóstico roda e imprime matriz GPU/encoder | Não iniciado (Etapa 9; diagnóstico pode antecipar) |
+| Instalador/diagnóstico | `instalador/*.ps1`, `*.bat`, `diagnosticar.ps1`, `problemas_conhecidos.json` | PowerShell/Windows em tudo; `baixar_modelos.py` referencia `.exe` | Preservar Windows. Linux: diagnóstico **somente leitura** primeiro (§7.1), depois venv isolada, sem `sudo pip` | Diagnóstico roda e imprime matriz GPU/encoder | Parcial: **venv isolada validada** ✅ (Etapa 3); diagnóstico/script Linux segue na Etapa 9 |
 | PC fraco (CPU) | `pandora/nucleo/pc_fraco.py`, `util.py:180-207` | A trava principal é Job Object (Windows); fora dele o limite vira no-op silencioso no Linux — **não pode** virar “sucesso falso” (§6 fallback explícito) | `os.sched_setaffinity`/`nice` quando disponível, com aviso no registro; limites documentados | Medir teto aplicado no Linux | Não iniciado (Etapas 2/6) |
 | Atualização | `pandora/nucleo/atualizacao.py`, `ATUALIZAR_PANDORA.bat` | Referências a `.bat` | `git pull` portável; resto na Etapa 9 | Atualizar cópia de teste sem tocar em dados | Não iniciado |
-| Testes | `testes/__init__.py`, `test_placa.py`, `test_separacao.py`, `test_plataforma.py` (novo) | `__init__` quebrava no Linux sem `psutil` (corrigido na 2a); `test_separacao` passa via ferramenta avulsa ✅ | `test_plataforma.py` (stdlib): **7 testes ✅** em 2026-12-16. `test_separacao` agora avança até o teste “ao vivo” e falha só por `PIL` ausente (sem venv — Etapa 3); **não** foi alterado para mascarar | Suíte completa roda no Linux após a Etapa 3 | Parcial: plataforma ✅; separação ao vivo pendente de venv |
+| Testes | `testes/__init__.py`, `test_placa.py`, `test_separacao.py`, `test_plataforma.py` | `__init__` quebrava no Linux sem `psutil` (corrigido na 2a); `test_separacao` ao vivo falhava por `PIL` (venv criada na Etapa 3) | `test_plataforma.py`: **11 testes ✅** (downloads sem `winreg`, janela no Linux). `auditar_separacao.py --sem-servidor`: 7/7 ✅. `testes.test_separacao` **ao vivo: ✅ com a venv** (2026-12-16) — antes falhava, sem mascarar nada | Suíte completa com a venv (Etapa 3/4) | Nível 1 ✅; `test_placa.py` segue pendente de GPU/worker real |
 
 ## 5. Ordem de execução e próximo passo
 
 1. ✅ **Etapa 1 — Auditoria** (este documento).
-2. 🔄 **Etapa 2 — Compatibilidade**: ✅ 2a fundação (`plataforma.py`, correção do `psutil`,
-   `test_plataforma.py` com 7 testes). Depois: integrar `plataforma.py` aos chamadores, caminhos
-   (decisão XDG documentada), processos (`creationflags` literal do `PANDORA.pyw`), logs.
-3. ⬜ Etapa 3 — Inicialização Linux (venv, servidor, lançador, navegador padrão).
+2. ✅ **Etapa 2 — Compatibilidade**: fundação (`plataforma.py`, correção do `psutil`,
+   `test_plataforma.py` com 11 testes, integração parcial: downloads e janela).
+3. ✅ **Etapa 3 — Inicialização Linux**: venv isolada, servidor real em `127.0.0.1`, API com
+   credencial, instância duplicada, navegador padrão/`--app=`. Nível 1 aprovado.
+   **Pendente:** launchers `.sh`/`.desktop` (Etapa 9) e bind confirmado por ferramenta de rede.
 4. ⬜ Etapa 4 — Interface e motor HTML. ⬜ Etapa 5 — Áudio/FFmpeg/downloads.
 5. ⬜ Etapa 6 — GPU NVIDIA (CUDA + NVENC ponta a ponta). ⬜ Etapa 7 — AMD/Intel (VA-API, hardware real).
 6. ⬜ Etapa 8 — Fluxo completo. ⬜ Etapa 9 — Instalador `.desktop`/empacotamento.
