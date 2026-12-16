@@ -9,9 +9,16 @@ import os
 def mascara_nucleos(nucleos: int, logicos: int | None = None, fisicos: int | None = None) -> int:
     """Máscara de afinidade dos ÚLTIMOS `nucleos` núcleos físicos (com os dois fios de cada um, quando o processador tem
     SMT). O núcleo 0 fica livre para o Windows e a tela. 0 = sem limite (nucleos <= 0 ou >= todos os núcleos)."""
-    import psutil
+    if nucleos <= 0:
+        return 0  # sem limite pedido: nem importa o psutil (no Linux de teste ele pode nem existir)
     logicos = logicos or os.cpu_count() or 1
-    fisicos = fisicos or psutil.cpu_count(logical=False) or logicos
+    if fisicos is None:
+        try:
+            import psutil
+
+            fisicos = psutil.cpu_count(logical=False) or logicos
+        except ImportError:  # sem psutil: vale o total de processadores (aproximação dita, nunca trava falsa)
+            fisicos = logicos
     if nucleos <= 0 or nucleos >= fisicos:
         return 0
     bits = nucleos * max(1, logicos // fisicos)
@@ -22,7 +29,10 @@ def mascara_nucleos(nucleos: int, logicos: int | None = None, fisicos: int | Non
 def afinidade_atual() -> str:
     """O limite que vale para ESTE processo, lido de volta do Windows: vai para o registro de cada produção (04/12: os
     vídeos de 03/12 não diziam com quantos núcleos tinham rodado)."""
-    import psutil
+    try:
+        import psutil
+    except ImportError:
+        return "afinidade não lida"
     try:
         fios = psutil.Process().cpu_affinity()
     except (AttributeError, OSError, psutil.Error):
