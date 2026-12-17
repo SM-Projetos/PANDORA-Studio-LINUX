@@ -1,0 +1,6 @@
+# Dependências do ambiente runtime/venv_gpu no Linux NVIDIA.
+# O instalador coloca PyTorch 2.9.1+cu128 / torchvision 0.24.1+cu128 /
+# torchaudio 2.9.1+cu128 neste venv usando o índice oficial CUDA 12.8.
+# ONNX Runtime 1.26.0 usa CUDA 12.8 + cuDNN 9, compatíveis com esse PyTorch.
+-r requisitos_gpu.txt
+onnxruntime-gpu==1.26.0
