@@ -126,6 +126,17 @@ class TestFfmpegNoLinux(unittest.TestCase):
         self.assertEqual(texto.count("if HWACCEL else []"), 3)  # os 3 pontos de decode
 
 
+class TestDetectorCabecasLinux(unittest.TestCase):
+    def test_detector_usa_provedor_cuda_sem_fallback_cpu(self):
+        arquivo = Path(__file__).resolve().parents[1] / "gpu" / "cabecas_gpu.py"
+        texto = arquivo.read_text(encoding="utf-8")
+        self.assertIn("provedor_onnx", texto)
+        self.assertIn("PANDORA_PLACA", texto)
+        self.assertIn("CUDAExecutionProvider", texto)
+        self.assertIn("session.disable_cpu_ep_fallback", texto)
+        self.assertLess(texto.index("import torch"), texto.index("import onnxruntime"))
+
+
 class TestMotorHtmlNoLinux(unittest.TestCase):
     """Resolução de executáveis com arquivos sintéticos — sem baixar nem executar navegador."""
 
