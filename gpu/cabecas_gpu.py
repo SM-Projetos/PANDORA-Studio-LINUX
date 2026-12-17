@@ -1,10 +1,9 @@
 # PANDORA (versão gratuita) - Copyright (C) 2026 Suavi
 # SPDX-License-Identifier: LicenseRef-PANDORA-Gratuito
-"""Onde estão as cabeças (rosto de pessoa ou animal) em cada imagem, com 2 modelos leves do opencv_zoo na placa:
-YuNet (rostos, 230 KB) e NanoDet-Plus (animais e pessoas inteiras, 3,8 MB). Ficam em runtime/modelos/opencv_zoo.
-Rodam no ONNX Runtime com DirectML (runtime/ort_dml, licença MIT), que serve AMD e NVIDIA pelo DirectX 12.
-B11 (Beta): o alvo OpenCL do OpenCV 5 era ignorado e a rede rodava no processador. Agora, sem DirectML, o worker
-para com erro (o render mostra CABECAS_INDISPONIVEL); nunca cai no processador.
+"""Detecção de cabeças (rosto de pessoa ou animal) com YuNet e NanoDet-Plus do opencv_zoo.
+Os modelos ficam em runtime/modelos/opencv_zoo. Windows usa ONNX Runtime DirectML;
+Linux NVIDIA usa ONNX Runtime CUDA. AMD/Intel Linux ainda não têm provedor validado.
+Sem o provedor da placa, o worker para com erro; nunca cai para CPU silenciosamente.
 
 Uso: python cabecas_gpu.py entrada.json saida.json
 entrada: [{"id", "imagem"}]  ·  saída: {"itens": {id: [[x0, y0, x1, y1, nota, tipo], ...]}, "modelo"} com caixas de 0 a 1.
@@ -19,10 +18,18 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import torch  # importa antes do ONNX Runtime para disponibilizar as bibliotecas CUDA/cuDNN do PyTorch
 
-RAIZ = Path(os.environ.get("PANDORA_DADOS") or Path(__file__).resolve().parents[1])  # runtime/ fica na pasta de dados
-sys.path.insert(0, str(RAIZ / "runtime" / "ort_dml"))  # pasta própria: não briga com outro ONNX Runtime do ambiente
+PROGRAMA = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROGRAMA))
+from pandora.nucleo.plataforma import provedor_onnx  # noqa: E402
+
+RAIZ = Path(os.environ.get("PANDORA_DADOS") or PROGRAMA)  # runtime/ fica na pasta de dados
+if os.name == "nt":
+    sys.path.insert(0, str(RAIZ / "runtime" / "ort_dml"))  # pacote DirectML separado, só no Windows
 import onnxruntime as ort  # noqa: E402
+
+PROVEDOR = provedor_onnx(os.environ.get("PANDORA_PLACA") or None)
 
 PASTA = RAIZ / "runtime" / "modelos" / "opencv_zoo"
 YUNET, NANODET = PASTA / "face_detection_yunet_2023mar.onnx", PASTA / "object_detection_nanodet_2022nov.onnx"
@@ -33,14 +40,23 @@ LADO_ROSTO = 640  # o YuNet 2023mar tem entrada fixa 640x640
 
 
 def sessao(modelo: Path):
-    if "DmlExecutionProvider" not in ort.get_available_providers():
-        raise SystemExit("sem DirectML (runtime/ort_dml): a detecção de cabeças não tem caminho na placa")
-    ort.disable_telemetry_events()  # o pacote oficial do Windows vem com a telemetria ligada
+    if not PROVEDOR:
+        raise SystemExit("sem provedor ONNX validado para esta placa/sistema; no Linux, a detecção de cabeças exige NVIDIA CUDA")
+    disponiveis = ort.get_available_providers()
+    if PROVEDOR not in disponiveis:
+        raise SystemExit(f"provedor ONNX {PROVEDOR} ausente; disponíveis: {', '.join(disponiveis)}")
+    if PROVEDOR == "CUDAExecutionProvider":
+        if not torch.cuda.is_available():
+            raise SystemExit("PyTorch não enxerga CUDA; a detecção de cabeças não será executada na CPU")
+        if hasattr(ort, "preload_dlls"):
+            ort.preload_dlls()  # usa CUDA/cuDNN do PyTorch, alinhados com o pacote ONNX Runtime
+    ort.disable_telemetry_events()
     o = ort.SessionOptions()
-    o.enable_mem_pattern = False  # exigência do DirectML
-    o.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-    o.add_session_config_entry("session.disable_cpu_ep_fallback", "1")  # nó sem DirectML = erro, nunca o processador
-    return ort.InferenceSession(modelo.read_bytes(), o, providers=["DmlExecutionProvider"])  # bytes: "Área" não atrapalha
+    if PROVEDOR == "DmlExecutionProvider":
+        o.enable_mem_pattern = False  # exigência do DirectML
+        o.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    o.add_session_config_entry("session.disable_cpu_ep_fallback", "1")
+    return ort.InferenceSession(modelo.read_bytes(), o, providers=[PROVEDOR])  # bytes: "Área" não atrapalha
 
 
 def _ancoras() -> list:
