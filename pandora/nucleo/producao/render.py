@@ -17,7 +17,8 @@ from . import conferencia_video, leitura
 from ..estilos import estilo
 from ..motion.motion_estilos import visual
 from .ritmo import cobertura
-from ..util import ErroGPU, FPS, dimensoes, duracao_midia, ffmpeg_curto, ffmpeg_exe, fonte, gravar_json, ler_json, log, rodar_gpu, sha
+from ..util import ErroGPU, FPS, dimensoes, duracao_midia, ffmpeg_curto, ffmpeg_exe, fonte, gravar_json, ler_json, log, placa, rodar_gpu, sha
+from ..plataforma import hwaccel_decode
 
 # espaço que o render grava por minuto de cena (a cena e a base para refazer o acabamento, medido: 4,6 GB num vídeo de
 # 14,5 min) e por minuto de cena só com o acabamento novo (só a cena, 16 Mbps)
@@ -299,7 +300,9 @@ def cabecas(p, midia: dict) -> dict:
             img = p.caminho("render", "cabecas", f"{m['n']:03d}.jpg")
             img.parent.mkdir(parents=True, exist_ok=True)
             dur = duracao_midia(p.pasta / a) or 2  # só o cabeçalho: info_video decodificava o arquivo inteiro para dar o mesmo número
-            ffmpeg_curto([ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y", "-hwaccel", "d3d11va", "-ss", f"{dur / 2:.2f}",
+            acel = hwaccel_decode(placa())
+            ffmpeg_curto([ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y",
+                          *(["-hwaccel", acel] if acel else []), "-ss", f"{dur / 2:.2f}",
                           "-i", str(p.pasta / a), "-frames:v", "1", "-q:v", "3", str(img)])
         faltam.append((chave, str(img)))
     if faltam:
