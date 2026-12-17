@@ -137,6 +137,14 @@ class TestDetectorCabecasLinux(unittest.TestCase):
         self.assertLess(texto.index("import torch"), texto.index("import onnxruntime"))
 
 
+class TestDetectorMetadados(unittest.TestCase):
+    def test_saida_registra_provedor_real_sem_fixar_directml(self):
+        arquivo = Path(__file__).resolve().parents[1] / "gpu" / "cabecas_gpu.py"
+        texto = arquivo.read_text(encoding="utf-8")
+        self.assertIn('"provedor": PROVEDOR', texto)
+        self.assertNotIn('"modelo": "opencv_zoo YuNet 2023mar + NanoDet-Plus 2022nov (DirectML)"', texto)
+
+
 class TestMotorHtmlNoLinux(unittest.TestCase):
     """Resolução de executáveis com arquivos sintéticos — sem baixar nem executar navegador."""
 
