@@ -125,6 +125,33 @@ class TestFfmpegNoLinux(unittest.TestCase):
         self.assertIn("PANDORA_HWACCEL", texto)
         self.assertEqual(texto.count("if HWACCEL else []"), 3)  # os 3 pontos de decode
 
+    def test_extracao_detector_rejeita_arquivo_antigo_apos_falha_ffmpeg(self):
+        from pandora.nucleo.producao import render
+
+        with tempfile.TemporaryDirectory() as pasta:
+            video = Path(pasta) / "entrada.mp4"
+            destino = Path(pasta) / "quadro.jpg"
+            video.write_bytes(b"video")
+            destino.write_bytes(b"quadro antigo")
+            falha = __import__("subprocess").CompletedProcess([], 1, b"", b"erro ffmpeg")
+            with mock.patch.object(render, "ffmpeg_curto", return_value=falha):
+                self.assertFalse(render._extrair_quadro_video_cabeca(video, destino, 4.0, "cuda"))
+            self.assertFalse(destino.exists())
+
+    def test_extracao_detector_exige_codigo_zero_e_arquivo(self):
+        from pandora.nucleo.producao import render
+
+        with tempfile.TemporaryDirectory() as pasta:
+            video = Path(pasta) / "entrada.mp4"
+            destino = Path(pasta) / "quadro.jpg"
+            video.write_bytes(b"video")
+            def ffmpeg_ok(cmd):
+                destino.write_bytes(b"novo quadro")
+                return __import__("subprocess").CompletedProcess(cmd, 0, b"", b"")
+            with mock.patch.object(render, "ffmpeg_curto", side_effect=ffmpeg_ok):
+                self.assertTrue(render._extrair_quadro_video_cabeca(video, destino, 4.0, "cuda"))
+            self.assertEqual(destino.read_bytes(), b"novo quadro")
+
     def test_extracao_de_quadro_para_detector_respeita_hwaccel_do_sistema(self):
         arquivo = Path(__file__).resolve().parents[1] / "pandora" / "nucleo" / "producao" / "render.py"
         texto = arquivo.read_text(encoding="utf-8")
