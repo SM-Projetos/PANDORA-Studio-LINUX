@@ -21,6 +21,20 @@ python3 -m venv .venv
 
 Isso vai na pasta `.venv` (ignorada pelo Git). **Nunca** instale esses pacotes no Python do sistema.
 
+### 2.1. Ambiente GPU NVIDIA (opcional)
+
+Depois de criar a `.venv`, execute:
+
+```sh
+.venv/bin/python instalador/instalar_gpu_linux.py
+```
+
+O instalador pede confirmação antes de baixar os pacotes. Cria `runtime/venv_gpu` isolado e instala PyTorch 2.9.1+cu128, ONNX Runtime GPU 1.26.0 e as dependências de processamento. No final, executa um cálculo CUDA real na placa.
+
+**Pré-requisitos:** Linux x86_64, Python 3.11–3.14 e driver NVIDIA já instalado e funcional. O script não instala/atualiza drivers, CUDA do sistema nem pacotes globais. Se encontrar um ambiente existente incompatível ou se o teste falhar, preserva os arquivos para inspeção; não apaga nem recria automaticamente.
+
+Este passo cobre os workers GPU NVIDIA. O ambiente OmniVoice e a captura de quadros do Chrome têm etapas próprias e não são instalados por esse comando.
+
 ## 3. FFmpeg com aceleração de placa
 
 O `imageio-ffmpeg` usado por padrão no Linux (`ffmpeg` 7.0.2 estático) **não traz NVENC/VAAPI/AMF**. O PANDORA não cai para a CPU em silêncio: `codificador()` confirma o encoder e falha com o motivo.
