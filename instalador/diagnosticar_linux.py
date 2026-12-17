@@ -45,6 +45,19 @@ def _ffmpeg() -> dict:
     }
 
 
+def _python_gpu() -> Path:
+    """Python configurado para os workers GPU, não o Python que executa este diagnóstico."""
+    try:
+        from pandora.nucleo.config import cfg
+        from pandora.nucleo.util import RAIZ
+        from pandora.nucleo.plataforma import python_de_ambiente
+
+        padrao = python_de_ambiente(RAIZ / "runtime" / "venv_gpu")
+        return Path(cfg().get("python_gpu") or padrao)
+    except Exception:
+        return RAIZ / "runtime" / "venv_gpu" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
 def _gpu() -> dict:
     out = {"placas": (), "_driver_nvidia": "", "dispositivos": []}
     try:
@@ -57,19 +70,41 @@ def _gpu() -> dict:
     versao = Path("/proc/driver/nvidia/version")
     if versao.is_file():
         out["_driver_nvidia"] = versao.read_text(errors="replace").splitlines()[0].strip()
-    try:
-        import torch
 
-        out["torch"] = torch.__version__
-        out["cuda_disponivel"] = bool(torch.cuda.is_available())
-        if torch.cuda.is_available():
-            livre, total = torch.cuda.mem_get_info()
-            out["gpu_nome"] = torch.cuda.get_device_name(0)
-            out["vram_livre_mb"] = round(livre / 2**20)
-            out["vram_total_mb"] = round(total / 2**20)
-    except ImportError:
+    python_gpu = _python_gpu()
+    out["python_gpu"] = str(python_gpu)
+    out["ambiente_gpu_existe"] = python_gpu.is_file()
+    if not python_gpu.is_file():
         out["torch"] = None
         out["cuda_disponivel"] = None
+        out["erro_torch"] = "Python do ambiente GPU não encontrado"
+        return out
+
+    codigo = (
+        "import json, torch; "
+        "r={'torch':torch.__version__,'cuda_disponivel':bool(torch.cuda.is_available())}; "
+        "r.update({'gpu_nome':torch.cuda.get_device_name(0),"
+        "'vram_livre_mb':round(torch.cuda.mem_get_info()[0]/2**20),"
+        "'vram_total_mb':round(torch.cuda.mem_get_info()[1]/2**20)} "
+        "if torch.cuda.is_available() else {}); "
+        "print(json.dumps(r))"
+    )
+    try:
+        r = subprocess.run([str(python_gpu), "-c", codigo], capture_output=True, text=True,
+                           timeout=90, errors="replace")
+        if r.returncode == 0:
+            try:
+                out.update(json.loads(r.stdout.strip().splitlines()[-1]))
+            except (ValueError, IndexError):
+                out["erro_torch"] = "Saída inesperada ao consultar PyTorch no ambiente GPU"
+        else:
+            out["torch"] = None
+            out["cuda_disponivel"] = None
+            out["erro_torch"] = (r.stderr or r.stdout or f"processo terminou com código {r.returncode}")[-500:]
+    except (OSError, subprocess.TimeoutExpired) as e:
+        out["torch"] = None
+        out["cuda_disponivel"] = None
+        out["erro_torch"] = str(e)[:500]
     return out
 
 
@@ -81,14 +116,16 @@ def _python() -> dict:
         exe = python_do_venv(Path(os.environ.get("PANDORA_DADOS") or RAIZ))
     except Exception:
         exe = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    python_gpu = _python_gpu()
     return {
         "sistema": sys.executable,
         "versao": platform.python_version(),
         "venv_esperado": str(exe),
         "venv_existe": exe.is_file(),
+        "python_gpu_esperado": str(python_gpu),
+        "venv_gpu_existe": python_gpu.is_file(),
         "pip_no_sistema": shutil.which("pip3") is not None,
     }
-
 
 def diagnosticar() -> dict:
     dados = Path(os.environ.get("PANDORA_DADOS") or RAIZ)
