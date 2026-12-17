@@ -1,4 +1,4 @@
-# Python da placa (runtime/venv_gpu). O PyTorch fica no Python base (um só para os dois ambientes).
+# Windows: PyTorch fica no Python-base compartilhado pelo instalador. Linux: use requisitos_gpu_linux.txt; PyTorch CUDA vai direto em runtime/venv_gpu.
 # Versões iguais às que rodam no PANDORA de referência (RX 7600).
 transformers==4.57.3
 tokenizers==0.22.2
