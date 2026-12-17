@@ -125,6 +125,13 @@ class TestFfmpegNoLinux(unittest.TestCase):
         self.assertIn("PANDORA_HWACCEL", texto)
         self.assertEqual(texto.count("if HWACCEL else []"), 3)  # os 3 pontos de decode
 
+    def test_extracao_de_quadro_para_detector_respeita_hwaccel_do_sistema(self):
+        arquivo = Path(__file__).resolve().parents[1] / "pandora" / "nucleo" / "producao" / "render.py"
+        texto = arquivo.read_text(encoding="utf-8")
+        self.assertIn("acel = hwaccel_decode(placa())", texto)
+        self.assertIn('* (["-hwaccel", acel] if acel else [])', texto)
+        self.assertNotIn('"-hwaccel", "d3d11va"', texto)
+
 
 class TestDetectorCabecasLinux(unittest.TestCase):
     def test_detector_usa_provedor_cuda_sem_fallback_cpu(self):
