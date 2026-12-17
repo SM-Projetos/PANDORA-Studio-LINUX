@@ -87,6 +87,16 @@ class TestLauncherLinux(unittest.TestCase):
         self.assertIn("diagnosticar_linux.py", texto)
         self.assertIn("captura_ok", texto)
 
+    def test_instalador_gpu_linux_e_interativo_e_nao_altera_driver(self):
+        texto = (RAIZ / "instalador" / "instalar_gpu_linux.py").read_text(encoding="utf-8")
+        self.assertIn("Continuar? [s/N]", texto)
+        self.assertIn("garantir_venv_gpu", texto)
+        self.assertIn("instalar_dependencias_gpu_nvidia", texto)
+        self.assertIn("validar_cuda_nvidia", texto)
+        self.assertNotIn("sudo", texto)
+        self.assertNotIn("apt-get", texto)
+        self.assertNotIn("nvidia-driver", texto)
+
     def test_guia_linux_presente(self):
         texto = (RAIZ / "INSTALAR-LINUX.md").read_text(encoding="utf-8")
         self.assertIn("sudo pip", texto)
