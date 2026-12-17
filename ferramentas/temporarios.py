@@ -14,7 +14,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 BASE = Path(RAIZ.anchor) / "temp_pandora"
-ATIVO = RAIZ.drive.upper() != os.environ.get("SystemDrive", "C:").upper()
+ATIVO = os.name == "nt" and RAIZ.drive.upper() != os.environ.get("SystemDrive", "C:").upper()
 _SOBRAS = ("pandora_", "puppeteer_dev_chrome_profile-", "tmp")  # só o que as ferramentas e os testes criam
 _VELHO_S = 2 * 86400
 
