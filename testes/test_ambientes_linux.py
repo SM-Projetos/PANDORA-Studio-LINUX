@@ -87,6 +87,26 @@ class TestAmbienteGpuLinux(unittest.TestCase):
             self.assertIn("facenet-pytorch==2.6.0", comandos[2])
             self.assertFalse(any("sudo" in parte or "apt" in parte for cmd in comandos for parte in cmd))
 
+    def test_instalacao_nova_usa_cuda_128_e_requisitos_linux(self):
+        with tempfile.TemporaryDirectory() as d:
+            raiz = Path(d)
+            requisitos = raiz / "instalador" / "requisitos_gpu_linux.txt"
+            requisitos.parent.mkdir()
+            requisitos.write_text("-r requisitos_gpu.txt\\n", encoding="utf-8")
+            with (
+                mock.patch("instalador.ambientes_linux._versoes_torch",
+                           return_value={"torch": None, "torchvision": None, "torchaudio": None}),
+                mock.patch("instalador.ambientes_linux.subprocess.run") as executar,
+                mock.patch("instalador.ambientes_linux.verificar_pacotes_gpu_nvidia", return_value={}),
+            ):
+                instalar_dependencias_gpu_nvidia(Path(sys.executable), raiz)
+            self.assertEqual(executar.call_count, 3)
+            comando_torch = executar.call_args_list[0].args[0]
+            self.assertIn(PYTORCH_CUDA_INDEX, comando_torch)
+            self.assertIn("torch==2.9.1", comando_torch)
+            self.assertIn(str(requisitos), executar.call_args_list[1].args[0])
+            self.assertIn("facenet-pytorch==2.6.0", executar.call_args_list[2].args[0])
+
     def test_instalacao_recusa_torch_incompativel_sem_substituir(self):
         with tempfile.TemporaryDirectory() as d:
             raiz = Path(d)
