@@ -4,7 +4,7 @@ Documento de rastreamento exigido por `AGENTS-PORT-LINUX.md` (§4, passo 6).
 Regra: um nível de teste (§9 do guia) só é “aprovado” com execução observada.
 O que não foi executado fica **pendente**, nunca aprovado.
 
-- **Última atualização:** 2026-12-17 — atualização da Etapa 11 (estrutura isolada do ambiente GPU Linux e diagnóstico). A validação CUDA/NVENC continua separada e não foi feita pelo GitHub Actions.
+- **Última atualização:** 2026-12-17 — Etapa 12: instalador NVIDIA Linux, PyTorch CUDA e provedor ONNX CUDA implementados; execução de CI aprovada. A validação de hardware no host do mantenedor continua pendente.
 - **Versão auditada:** PANDORA Gratuito 1.1.2 (`VERSAO.txt`), branch `main`.
 - **Classificação usada (§4.5):** `Windows` = exclusivo do Windows · `Multi` = multiplataforma ·
   `Linux OK?` = dependência que pode ter suporte Linux, a confirmar · `Adaptar` = exige substituição/adaptação.
@@ -172,15 +172,18 @@ Ambiente em `/home/sergio/.cache/pandora-port-audit/venv` (fora do repo; `/tmp` 
 
 **Fora de escopo desta auditoria:** qualquer alteração funcional (nenhuma foi feita na Etapa 1,
 só este documento), instalação de pacotes do sistema, `sudo`, drivers — nada disso sem autorização (§2.10).
-## Atualização 2026-12-17 — Etapa 11: estrutura do ambiente GPU Linux
+## Atualização 2026-12-17 — Etapas 11 e 12: ambiente GPU NVIDIA Linux
 
-- `instalador/ambientes_linux.py` cria/valida `runtime/venv_gpu` usando `python -m venv`, sem `--system-site-packages`. Confere o executável, `pyvenv.cfg` e o `pip`.
-- A função não apaga nem recria pastas existentes. Se encontrar diretório parcial ou ambiente com compartilhamento de pacotes, interrompe e preserva os arquivos.
-- **Decisão técnica:** não criar `venv_gpu` como filho compartilhado da `.venv` esperando herdar os pacotes dela. Um venv filho com `--system-site-packages` vê os pacotes do interpretador-base, não os pacotes instalados somente no venv pai. A reprodução foi executada em Linux/Python 3.13.
-- O PyTorch deve ser instalado diretamente no ambiente GPU Linux. A instalação do PyTorch ainda **não** foi implementada nesta etapa. O ambiente `venv_omnivoice` também tem dependência própria de PyTorch e precisa de uma decisão separada.
-- `instalador/diagnosticar_linux.py` agora consulta o Python definido em `config.python_gpu` para obter versão do Torch, disponibilidade CUDA, nome da GPU e VRAM. Antes, a importação era feita no Python que executava o diagnóstico, podendo examinar o ambiente errado.
-- Testes novos: `testes/test_ambientes_linux.py` (criação real de venv isolado, pip, reutilização, recusa de pasta parcial/ambiente compartilhado e Python-base ausente) e teste do diagnóstico usando o interpretador GPU configurado.
-- GitHub Actions: execução **#12**, commit `a7d9fa02a2507eef82eb41859fbc0ecc157dcdf2`, Ubuntu 24.04 — **concluída com sucesso**. Sintaxe, testes Linux, auditoria de separação e build React passaram. Link: https://github.com/SM-Projetos/PANDORA-Studio-LINUX/actions/runs/50093831416.
-- **Limite da evidência:** essa execução não instalou PyTorch CUDA nem usou GPU real. Não comprova CUDA, NVENC ou renderização em hardware. A matriz anterior de CUDA/NVENC é um registro de testes no sandbox OpenCode, não desta execução do GitHub Actions.
+- `instalador/ambientes_linux.py` cria/valida `runtime/venv_gpu` usando `python -m venv`, sem `--system-site-packages`. Confere o executável, `pyvenv.cfg` e `pip`; não apaga nem recria pastas existentes.
+- **Decisão técnica:** um venv filho com `--system-site-packages` não herda os pacotes instalados somente no venv pai; vê os pacotes do interpretador-base. Por isso, no Linux o PyTorch é instalado diretamente em `runtime/venv_gpu`, sem compartilhar a `.venv` principal.
+- `instalador/requisitos_gpu_linux.txt` reúne as dependências GPU Linux e ONNX Runtime GPU 1.26.0. O instalador fixa PyTorch 2.9.1+cu128, torchvision 0.24.1+cu128 e torchaudio 2.9.1+cu128; instala `facenet-pytorch` sem dependências extras.
+- `instalador/instalar_gpu_linux.py` é o ponto de entrada interativo. Exige Linux x86_64, Python 3.11–3.14 e detecção de NVIDIA; pede confirmação antes de baixar. Não instala drivers, CUDA do sistema, pacotes globais nem usa `sudo`.
+- `instalador/ambientes_linux.py` verifica as versões instaladas e a presença de `CUDAExecutionProvider`; depois `sonda_placa.py` executa um kernel CUDA real. A sonda só roda quando o mantenedor executar o instalador no host com GPU.
+- `gpu/cabecas_gpu.py`: Windows mantém DirectML; Linux NVIDIA seleciona CUDA Execution Provider, importa PyTorch antes do ONNX Runtime e desativa fallback silencioso para CPU. AMD/Intel Linux continuam sem provedor validado.
+- `instalador/diagnosticar_linux.py` consulta o Python configurado em `config.python_gpu` para obter versão do Torch, disponibilidade CUDA, nome da GPU e VRAM, em vez de importar Torch no Python que executa o diagnóstico.
+- `INSTALAR-LINUX.md` documenta o comando opcional: `.venv/bin/python instalador/instalar_gpu_linux.py`.
+- GitHub Actions: execução **#28**, commit `aca0dedf469669479f5b86c558c54d6c0ed6a936`, Ubuntu 24.04 — **concluída com sucesso**. Sintaxe Python/Shell, testes Linux, auditoria de separação e build React passaram. Link: https://github.com/SM-Projetos/PANDORA-Studio-LINUX/actions/runs/50095227368.
+- **Limite da evidência:** o GitHub Actions não possui GPU NVIDIA e não executou o instalador, não baixou PyTorch CUDA nem testou NVENC. A matriz anterior de CUDA/NVENC é um registro de testes no sandbox OpenCode, não desta execução do GitHub Actions. O novo caminho ONNX CUDA ainda precisa de execução real com os modelos de detecção.
+- O ambiente `venv_omnivoice` permanece como trilha separada: usa versões diferentes de `transformers` e precisa de um plano de instalação PyTorch próprio.
 
-**Próximo passo:** implementar a instalação do PyTorch CUDA e das dependências GPU dentro de `runtime/venv_gpu`, com verificação explícita de versão, CUDA e RTX. Depois, tratar o ambiente OmniVoice sem misturar suas versões de `transformers`.
+**Próximo passo:** executar o instalador opcional no host Linux NVIDIA, conferir a saída da sonda CUDA e testar a sessão ONNX com os modelos reais. Depois validar um fluxo de renderização completo e a trilha OmniVoice.
