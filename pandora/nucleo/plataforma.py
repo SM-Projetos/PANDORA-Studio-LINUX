@@ -67,6 +67,20 @@ def nomes_navegador_app(sistema: str | None = None) -> tuple[str, ...]:
     return ("google-chrome", "chromium", "chromium-browser", "brave-browser", "microsoft-edge")
 
 
+def provedor_onnx(placa: str | None, sistema: str | None = None) -> str:
+    """Provedor do ONNX Runtime para detecção de cabeças, sem fallback silencioso para CPU.
+
+    DirectML permanece no Windows. No Linux, somente NVIDIA tem trilha CUDA definida;
+    AMD/Intel ficam sem provedor até validação de hardware e backend próprios.
+    """
+    s = _sistema(sistema)
+    if s == "windows":
+        return "DmlExecutionProvider"
+    if s == "linux" and placa == "nvidia":
+        return "CUDAExecutionProvider"
+    return ""
+
+
 def hwaccel_output(placa: str | None, sistema: str | None = None) -> str:
     """Formato de saída do decodificador na GPU: só o Windows pede `d3d11`. No Linux o FFmpeg já entrega
     o formato da placa (NV12/VAAPI); pedir `d3d11` ali é erro."""
