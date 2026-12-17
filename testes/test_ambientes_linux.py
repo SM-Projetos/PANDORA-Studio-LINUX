@@ -4,9 +4,17 @@
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
-from instalador.ambientes_linux import caminho_python_gpu, garantir_venv_gpu
+from instalador.ambientes_linux import (
+    PYTORCH_CUDA_INDEX,
+    VERSOES_TORCH_CUDA,
+    caminho_python_gpu,
+    comandos_instalacao_gpu_nvidia,
+    garantir_venv_gpu,
+    instalar_dependencias_gpu_nvidia,
+)
 
 
 class TestAmbienteGpuLinux(unittest.TestCase):
@@ -60,6 +68,53 @@ class TestAmbienteGpuLinux(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 garantir_venv_gpu(Path(d) / "python-inexistente", destino)
             self.assertFalse(destino.exists())
+
+    def test_comandos_gpu_nvidia_sao_pulados_e_sem_driver_do_sistema(self):
+        with tempfile.TemporaryDirectory() as d:
+            raiz = Path(d)
+            requisitos = raiz / "instalador" / "requisitos_gpu_linux.txt"
+            requisitos.parent.mkdir()
+            requisitos.write_text("onnxruntime-gpu==1.26.0\\n", encoding="utf-8")
+            comandos = comandos_instalacao_gpu_nvidia(Path("/tmp/venv_gpu/bin/python"), raiz)
+            self.assertEqual(len(comandos), 3)
+            self.assertIn("--index-url", comandos[0])
+            self.assertIn(PYTORCH_CUDA_INDEX, comandos[0])
+            self.assertIn("torch==2.9.1", comandos[0])
+            self.assertIn("torchvision==0.24.1", comandos[0])
+            self.assertIn("torchaudio==2.9.1", comandos[0])
+            self.assertIn(str(requisitos), comandos[1])
+            self.assertIn("--no-deps", comandos[2])
+            self.assertIn("facenet-pytorch==2.6.0", comandos[2])
+            self.assertFalse(any("sudo" in parte or "apt" in parte for cmd in comandos for parte in cmd))
+
+    def test_instalacao_recusa_torch_incompativel_sem_substituir(self):
+        with tempfile.TemporaryDirectory() as d:
+            raiz = Path(d)
+            requisitos = raiz / "instalador" / "requisitos_gpu_linux.txt"
+            requisitos.parent.mkdir()
+            requisitos.write_text("-r requisitos_gpu.txt\\n", encoding="utf-8")
+            python = Path(sys.executable)
+            with mock.patch("instalador.ambientes_linux._versoes_torch",
+                            return_value={"torch": "2.9.1+cpu", "torchvision": None, "torchaudio": None}), \\
+                 mock.patch("instalador.ambientes_linux.subprocess.run") as executar:
+                with self.assertRaisesRegex(RuntimeError, "não corresponde"):
+                    instalar_dependencias_gpu_nvidia(python, raiz)
+            executar.assert_not_called()
+
+    def test_instalacao_reutiliza_torch_cuda_ja_correto(self):
+        with tempfile.TemporaryDirectory() as d:
+            raiz = Path(d)
+            requisitos = raiz / "instalador" / "requisitos_gpu_linux.txt"
+            requisitos.parent.mkdir()
+            requisitos.write_text("-r requisitos_gpu.txt\\n", encoding="utf-8")
+            with mock.patch("instalador.ambientes_linux._versoes_torch",
+                            return_value=dict(VERSOES_TORCH_CUDA)), \\
+                 mock.patch("instalador.ambientes_linux.subprocess.run") as executar, \\
+                 mock.patch("instalador.ambientes_linux.verificar_pacotes_gpu_nvidia", return_value={}):
+                instalar_dependencias_gpu_nvidia(Path(sys.executable), raiz)
+            self.assertEqual(executar.call_count, 2)
+            self.assertIn(str(requisitos), executar.call_args_list[0].args[0])
+            self.assertIn("facenet-pytorch==2.6.0", executar.call_args_list[1].args[0])
 
 
 if __name__ == "__main__":
