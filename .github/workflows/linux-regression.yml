@@ -52,7 +52,7 @@ jobs:
 
       - name: Linux port regression tests
         run: |
-          python -m unittest testes.test_plataforma testes.test_placa testes.test_instalador_linux -v
+          python -m unittest testes.test_plataforma testes.test_placa testes.test_instalador_linux testes.test_ambientes_linux -v
 
       - name: Free-version separation audit
         run: |
