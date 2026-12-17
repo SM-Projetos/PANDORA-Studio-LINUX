@@ -129,7 +129,7 @@ class TestFfmpegNoLinux(unittest.TestCase):
         arquivo = Path(__file__).resolve().parents[1] / "pandora" / "nucleo" / "producao" / "render.py"
         texto = arquivo.read_text(encoding="utf-8")
         self.assertIn("acel = hwaccel_decode(placa())", texto)
-        self.assertIn('*( ["-hwaccel", acel] if acel else [])', texto)
+        self.assertIn('*(["-hwaccel", acel] if acel else [])', texto)
         self.assertNotIn('"-hwaccel", "d3d11va"', texto)
 
 
