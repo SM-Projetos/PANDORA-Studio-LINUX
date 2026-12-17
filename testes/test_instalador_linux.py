@@ -3,7 +3,9 @@
 """Peças Linux da Etapa 9: diagnóstico somente leitura, launcher e atalho de exemplo."""
 import importlib.util
 import os
+import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -32,6 +34,27 @@ class TestDiagnosticoLinux(unittest.TestCase):
         self.assertTrue(dados["ffmpeg"]["executavel"])  # ffmpeg do sistema existe no host de referência
         self.assertTrue(dados["ffmpeg"]["libx264"] or "h264_nvenc" in dados["ffmpeg"]["encoders_de_placa"])
         self.assertIsInstance(dados["gpu"]["placas"], list)
+        self.assertIn("python_gpu_esperado", dados["python"])
+        self.assertIn("venv_gpu_existe", dados["python"])
+
+    def test_consulta_torch_no_python_gpu_configurado(self):
+        m = _diagnosticar_modulo()
+        with tempfile.TemporaryDirectory() as d:
+            python_gpu = Path(d) / "bin" / "python"
+            python_gpu.parent.mkdir()
+            python_gpu.write_text("executável simulado", encoding="utf-8")
+            resposta = mock.Mock(
+                returncode=0,
+                stdout='{"torch":"2.9.1+cu128","cuda_disponivel":true,"gpu_nome":"RTX 3060"}',
+                stderr="",
+            )
+            with mock.patch.object(m, "_python_gpu", return_value=python_gpu), \
+                 mock.patch.object(m.subprocess, "run", return_value=resposta) as executar:
+                dados = m._gpu()
+            self.assertEqual(executar.call_args.args[0][0], str(python_gpu))
+            self.assertEqual(dados["torch"], "2.9.1+cu128")
+            self.assertTrue(dados["cuda_disponivel"])
+            self.assertEqual(dados["gpu_nome"], "RTX 3060")
 
     def test_sem_chaves_de_api_no_diagnostico(self):
         m = _diagnosticar_modulo()
