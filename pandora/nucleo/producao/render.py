@@ -282,6 +282,15 @@ def origem_no_texto(texto: str) -> str:
     return m.group(0) if m else ""
 
 
+def _extrair_quadro_video_cabeca(video: Path, destino: Path, duracao: float, acelerador: str = "") -> bool:
+    """Extrai um quadro sem aceitar saída antiga ou arquivo parcial como sucesso."""
+    destino.unlink(missing_ok=True)
+    resultado = ffmpeg_curto([ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y",
+                              *(["-hwaccel", acelerador] if acelerador else []), "-ss", f"{duracao / 2:.2f}",
+                              "-i", str(video), "-frames:v", "1", "-q:v", "3", str(destino)])
+    return resultado.returncode == 0 and destino.is_file()
+
+
 def cabecas(p, midia: dict) -> dict:
     """Caixa (0 a 1) que reúne as cabeças de pessoa ou animal de cada mídia, detectadas na GPU (gpu/cabecas_gpu.py) em uma
     passada e guardadas em render/cabecas.json: o corte, o zoom e o motion por cima não cobrem nem cortam cabeça."""
@@ -301,9 +310,9 @@ def cabecas(p, midia: dict) -> dict:
             img.parent.mkdir(parents=True, exist_ok=True)
             dur = duracao_midia(p.pasta / a) or 2  # só o cabeçalho: info_video decodificava o arquivo inteiro para dar o mesmo número
             acel = hwaccel_decode(placa())
-            ffmpeg_curto([ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y",
-                          *(["-hwaccel", acel] if acel else []), "-ss", f"{dur / 2:.2f}",
-                          "-i", str(p.pasta / a), "-frames:v", "1", "-q:v", "3", str(img)])
+            if not _extrair_quadro_video_cabeca(p.pasta / a, img, dur, acel):
+                p.aviso("CABECAS_INDISPONIVEL", f"Não foi possível extrair quadro de {Path(a).name}; a detecção dessa mídia foi ignorada.")
+                continue
         faltam.append((chave, str(img)))
     if faltam:
         ent = p.caminho("render", "cabecas_entrada.json")
