@@ -21,6 +21,9 @@ class TestPlataforma(unittest.TestCase):
         dados = Path("/dados")
         self.assertEqual(plataforma.python_do_venv(dados, "windows"), dados / ".venv" / "Scripts" / "python.exe")
         self.assertEqual(plataforma.python_do_venv(dados, "linux"), dados / ".venv" / "bin" / "python")
+        gpu = dados / "runtime" / "venv_gpu"
+        self.assertEqual(plataforma.python_de_ambiente(gpu, "windows"), gpu / "Scripts" / "python.exe")
+        self.assertEqual(plataforma.python_de_ambiente(gpu, "linux"), gpu / "bin" / "python")
 
     def test_padroes_chrome_e_node(self):
         self.assertIn("win64", plataforma.padroes_chrome_headless("windows")[0])
@@ -35,6 +38,14 @@ class TestPlataforma(unittest.TestCase):
         self.assertEqual(plataforma.hwaccel_decode("intel", "linux"), "vaapi")
         self.assertEqual(plataforma.hwaccel_decode(None, "linux"), "")  # sem placa: CPU explícito de quem chamou
         self.assertEqual(plataforma.hwaccel_decode("nvidia", "outro"), "")
+
+
+class TestConfigGpu(unittest.TestCase):
+    def test_python_gpu_padrao_respeita_o_sistema(self):
+        from pandora.nucleo import config, util
+
+        esperado = plataforma.python_de_ambiente(util.RAIZ / "runtime" / "venv_gpu")
+        self.assertEqual(Path(config.PADRAO["python_gpu"]), esperado)
 
 
 class TestNucleosSemPsutil(unittest.TestCase):
