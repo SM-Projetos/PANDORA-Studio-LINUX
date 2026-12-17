@@ -94,9 +94,11 @@ class TestAmbienteGpuLinux(unittest.TestCase):
             requisitos.parent.mkdir()
             requisitos.write_text("-r requisitos_gpu.txt\\n", encoding="utf-8")
             python = Path(sys.executable)
-            with mock.patch("instalador.ambientes_linux._versoes_torch",
-                            return_value={"torch": "2.9.1+cpu", "torchvision": None, "torchaudio": None}), \\
-                 mock.patch("instalador.ambientes_linux.subprocess.run") as executar:
+            with (
+                mock.patch("instalador.ambientes_linux._versoes_torch",
+                           return_value={"torch": "2.9.1+cpu", "torchvision": None, "torchaudio": None}),
+                mock.patch("instalador.ambientes_linux.subprocess.run") as executar,
+            ):
                 with self.assertRaisesRegex(RuntimeError, "não corresponde"):
                     instalar_dependencias_gpu_nvidia(python, raiz)
             executar.assert_not_called()
@@ -107,10 +109,12 @@ class TestAmbienteGpuLinux(unittest.TestCase):
             requisitos = raiz / "instalador" / "requisitos_gpu_linux.txt"
             requisitos.parent.mkdir()
             requisitos.write_text("-r requisitos_gpu.txt\\n", encoding="utf-8")
-            with mock.patch("instalador.ambientes_linux._versoes_torch",
-                            return_value=dict(VERSOES_TORCH_CUDA)), \\
-                 mock.patch("instalador.ambientes_linux.subprocess.run") as executar, \\
-                 mock.patch("instalador.ambientes_linux.verificar_pacotes_gpu_nvidia", return_value={}):
+            with (
+                mock.patch("instalador.ambientes_linux._versoes_torch",
+                           return_value=dict(VERSOES_TORCH_CUDA)),
+                mock.patch("instalador.ambientes_linux.subprocess.run") as executar,
+                mock.patch("instalador.ambientes_linux.verificar_pacotes_gpu_nvidia", return_value={}),
+            ):
                 instalar_dependencias_gpu_nvidia(Path(sys.executable), raiz)
             self.assertEqual(executar.call_count, 2)
             self.assertIn(str(requisitos), executar.call_args_list[0].args[0])
