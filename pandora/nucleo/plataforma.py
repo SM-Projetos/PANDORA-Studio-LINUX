@@ -33,9 +33,16 @@ def diretorio_scripts(dados: Path, sistema: str | None = None) -> Path:
     return dados / ".venv" / ("Scripts" if _sistema(sistema) == "windows" else "bin")
 
 
+def python_de_ambiente(ambiente: Path, sistema: str | None = None) -> Path:
+    """Executável Python dentro de uma pasta de ambiente virtual já definida."""
+    return ambiente / ("Scripts" if _sistema(sistema) == "windows" else "bin") / (
+        "python.exe" if _sistema(sistema) == "windows" else "python"
+    )
+
+
 def python_do_venv(dados: Path, sistema: str | None = None) -> Path:
-    """O Python do ambiente isolado do PANDORA (`python.exe` no Windows, `python` fora dele)."""
-    return diretorio_scripts(dados, sistema) / ("python.exe" if _sistema(sistema) == "windows" else "python")
+    """O Python do ambiente principal do PANDORA, em `.venv`."""
+    return python_de_ambiente(dados / ".venv", sistema)
 
 
 def padroes_chrome_headless(sistema: str | None = None) -> tuple[str, ...]:
