@@ -1,0 +1,73 @@
+name: Linux regression checks
+
+on:
+  push:
+    branches: [main, "infra/**", "integracao/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-tests:
+    name: Linux tests (no GPU required)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Python syntax check
+        run: |
+          python -m compileall -q pandora gpu instalador ferramentas testes
+
+      - name: Shell syntax check
+        run: |
+          sh -n ABRIR_PANDORA.sh
+          sh -n testes/verificar_host_linux.sh
+
+      - name: Linux port regression tests
+        run: |
+          python -m unittest testes.test_plataforma testes.test_placa testes.test_instalador_linux -v
+
+      - name: Free-version separation audit
+        run: |
+          python ferramentas/auditar_separacao.py --sem-servidor
+          python -m unittest testes.test_separacao -v
+
+      - name: Build React interface
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: interface/package-lock.json
+
+      - name: Install interface dependencies and build
+        working-directory: interface
+        run: |
+          npm ci
+          npm run build
