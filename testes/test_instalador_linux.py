@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: LicenseRef-PANDORA-Gratuito
 """Peças Linux da Etapa 9: diagnóstico somente leitura, launcher e atalho de exemplo."""
 import importlib.util
+import os
 import unittest
 from pathlib import Path
 
@@ -16,6 +17,12 @@ def _diagnosticar_modulo():
 
 
 class TestDiagnosticoLinux(unittest.TestCase):
+    def test_temporarios_nao_tentam_gravar_na_raiz_no_linux(self):
+        if os.name != "nt":
+            from ferramentas import temporarios
+
+            self.assertFalse(temporarios.ATIVO)
+
     def test_le_sem_gravar_e_devolve_as_partes(self):
         m = _diagnosticar_modulo()
         dados = m.diagnosticar()
