@@ -834,6 +834,7 @@ def _env_gpu() -> dict:
     return dict(os.environ, PYTHONIOENCODING="utf-8", HF_HUB_DISABLE_SYMLINKS_WARNING="1", HF_HUB_CACHE=str(MODELOS_HUB),
                 TRANSFORMERS_VERBOSITY="error", PYTHONWARNINGS="ignore", HF_HUB_DISABLE_PROGRESS_BARS="0",
                 PANDORA_CODIFICADOR=json.dumps(codificador()),  # o worker não detecta a placa: recebe o codificador pronto
+                PANDORA_PLACA=placa() or "",
                 PANDORA_HWACCEL=hwaccel_decode(placa()))  # decode: d3d11va no Windows, cuda/vaapi no Linux, "" sem placa
 
 
