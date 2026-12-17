@@ -144,7 +144,7 @@ def main() -> None:
             continue
         achados = rostos(det, img) + [a for a in animais(net, img, ancoras) if a[5] != "pessoa"]
         out[str(it["id"])] = sorted(achados, key=lambda c: -c[4])[:6]
-    json.dump({"itens": out, "modelo": "opencv_zoo YuNet 2023mar + NanoDet-Plus 2022nov (DirectML)"},
+    json.dump({"itens": out, "modelo": "opencv_zoo YuNet 2023mar + NanoDet-Plus 2022nov", "provedor": PROVEDOR},
               open(sys.argv[2], "w", encoding="utf-8"))
 
 
