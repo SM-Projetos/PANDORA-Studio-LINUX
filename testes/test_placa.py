@@ -65,6 +65,7 @@ class TestCodificador(unittest.TestCase):
                 mock.patch.object(util, "python_gpu", lambda: "python"), mock.patch.object(util, "esperar_ram", lambda *a: None):
             util._rodar_gpu("render_gpu.py", "x.json")
         self.assertIn("h264_nvenc", visto["PANDORA_CODIFICADOR"])
+        self.assertEqual(visto["PANDORA_PLACA"], "nvidia")
 
 
 class TestHsaOverride(unittest.TestCase):
