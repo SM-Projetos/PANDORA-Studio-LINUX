@@ -31,6 +31,13 @@ class TestPlataforma(unittest.TestCase):
         self.assertEqual(plataforma.nome_node("windows"), "node.exe")
         self.assertEqual(plataforma.nome_node("linux"), "node")
 
+    def test_provedor_onnx_por_sistema_e_gpu(self):
+        self.assertEqual(plataforma.provedor_onnx("nvidia", "windows"), "DmlExecutionProvider")
+        self.assertEqual(plataforma.provedor_onnx("nvidia", "linux"), "CUDAExecutionProvider")
+        self.assertEqual(plataforma.provedor_onnx("amd", "linux"), "")
+        self.assertEqual(plataforma.provedor_onnx("intel", "linux"), "")
+        self.assertEqual(plataforma.provedor_onnx(None, "linux"), "")
+
     def test_hwaccel_decode(self):
         self.assertEqual(plataforma.hwaccel_decode("amd", "windows"), "d3d11va")  # Windows como hoje
         self.assertEqual(plataforma.hwaccel_decode("nvidia", "linux"), "cuda")
