@@ -13,13 +13,18 @@ import time
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-BASE = Path(RAIZ.anchor) / "temp_pandora"
-ATIVO = RAIZ.drive.upper() != os.environ.get("SystemDrive", "C:").upper()
+if os.name == "nt":
+    BASE = Path(RAIZ.anchor) / "temp_pandora"  # Windows: a raiz do disco de instalação, como sempre
+    ATIVO = RAIZ.drive.upper() != os.environ.get("SystemDrive", "C:").upper()
+else:
+    # Linux: gravar na raiz (/) exige privilégio e falha; usa a pasta de cache do usuário (XDG).
+    BASE = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")) / "pandora" / "temp_pandora"
+    ATIVO = True
 _SOBRAS = ("pandora_", "puppeteer_dev_chrome_profile-", "tmp")  # só o que as ferramentas e os testes criam
 _VELHO_S = 2 * 86400
 
 if ATIVO:
-    BASE.mkdir(exist_ok=True)
+    BASE.mkdir(parents=True, exist_ok=True)
     tempfile.tempdir = os.environ["TEMP"] = os.environ["TMP"] = str(BASE)
     for _p in BASE.iterdir():
         try:

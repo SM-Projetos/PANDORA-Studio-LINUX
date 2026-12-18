@@ -13,8 +13,10 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 RAIZ=$(pwd)
 DADOS=$(mktemp -d /tmp/pandora_verificacao.XXXXXX)
-PY=.venv/bin/python
+PY=${PY:-}
+[ -n "$PY" ] || PY=.venv/bin/python
 [ -x "$PY" ] || PY=python3
+printf 'python escolhido: %s\n' "$PY"
 export PANDORA_DADOS="$DADOS"
 export PYTHONIOENCODING=utf-8
 
@@ -92,8 +94,24 @@ for base in "$DADOS/runtime/ms-playwright" "$HOME/.cache/ms-playwright" "${XDG_C
     [ -x "$c" ] && CHROME=$c && break 2
   done
 done
-printf 'chrome-headless-shell: %s\n' "${CHROME:-AUSENTE}"
-if [ -n "$NODE" ] && [ -n "$CHROME" ] && [ -f motor_html/node_modules/puppeteer-core/package.json ]; then
+if [ -z "$CHROME" ]; then
+  for n in chromium chromium-browser google-chrome brave-browser microsoft-edge; do
+    c=$(command -v "$n" || true)
+    if [ -n "$c" ]; then CHROME=$c; break; fi
+  done
+fi
+printf 'chrome para captura: %s\n' "${CHROME:-AUSENTE}"
+if [ -n "$CHROME" ] && [ -z "${PANDORA_SEM_CAPTURA:-}" ]; then
+  # Sem Puppeteer: o proprio Chromium faz o screenshot. Nenhum --no-sandbox (seguranca do usuario).
+  HTML='data:text/html,<body style="margin:0;background:%23123"><h1 style="color:%23f0b955;font:30px sans-serif">PANDORA</h1></body>'
+  if "$CHROME" --headless --disable-gpu --hide-scrollbars --screenshot="$DADOS/tela.png" \
+       --window-size=320,180 "$HTML" > "$DADOS/chrome.out" 2>&1 && [ -s "$DADOS/tela.png" ]; then
+    printf 'captura_ok: true | bytes: %s | arquivo: %s\n' "$(wc -c < "$DADOS/tela.png" | tr -d ' ')" "$DADOS/tela.png"
+  else
+    printf 'captura_ok: false | motivo: '
+    tail -5 "$DADOS/chrome.out" 2>/dev/null | tr '\n' ' '; echo
+  fi
+elif [ -n "$NODE" ] && [ -n "$CHROME" ] && [ -f motor_html/node_modules/puppeteer-core/package.json ]; then
   cat > "$DADOS/tela.mjs" <<'JSEOF'
 import puppeteer from "puppeteer-core";
 const chrome = process.argv[2];
