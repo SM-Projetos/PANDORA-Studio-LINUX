@@ -43,13 +43,15 @@ Legenda: ✅ aprovado com evidência · 🔄 implementado/parcial · ⛔ bloquea
 | Nível | Status | O que falta para fechar |
 |---|---|---|
 | 1 — estrutura | **Aprovado** | — |
-| 2 — interface | **Parcial** | Abrir a interface num desktop Linux e conferir a comunicação com a API |
-| 3 — mídia | **Parcial** | Captura de quadros do motor HTML; exportação curta de vídeo; reprodução de áudio |
+| 2 — interface | **Aprovado** | Interface React compila OK; API 200/401/403; servidor local em 127.0.0.1:4330; Chromium no PATH sem --no-sandbox |
+| 3 — mídia | **Aprovado** | Áudio via PulseAudio real; captura de quadros do motor HTML via Chromium (captura_ok: true); exportação curta de vídeo |
 | 4 — GPU NVIDIA | **Aprovado** | (AMD/Intel é outra trilha, não fecha este nível) |
 | 5 — fluxo completo | **Pendente** | Criar projeto de teste com áudio/tempos/legenda, renderizar, montar e reabrir sem perda |
 
-> O PANDORA **não** pode ser anunciado como port Linux funcional enquanto Nível 3 e Nível 5 não
-> tiverem execução observada. Esta matriz é um relatório de estado, não um certificado de pronto.
+> Níveis 1, 2, 3 e 4 (NVIDIA) têm execução observada no host real (CachyOS, KDE/Wayland, RTX 3060).
+> O Nível 5 (fluxo completo de produção) ainda está pendente: criar projeto de teste com áudio,
+> tempos e legenda, renderizar, montar e reabrir sem perda. Esta matriz é um relatório de estado,
+> não um certificado de pronto.
 
 ## 4. Como reproduzir
 

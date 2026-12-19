@@ -140,8 +140,16 @@ def opencode_candidatos() -> list[Path]:
               loc / "ai.opencode.desktop", loc / "Programs" / "OpenCode" / "resources", loc / "OpenCode" / "resources"]
     achados = [p / "opencode-cli.exe" for p in pastas]
     nativo = which_atualizado("opencode")
-    if nativo and nativo.lower().endswith(".exe") and not _eh_gui_opencode(Path(nativo)):
-        achados.append(Path(nativo))
+    if nativo:
+        from .plataforma import eh_windows
+
+        p = Path(nativo)
+        if eh_windows():
+            if nativo.lower().endswith(".exe") and not _eh_gui_opencode(p):
+                achados.append(p)
+        else:
+            # Linux/macOS: CLI nativo no PATH (ex.: /usr/bin/opencode); nunca o GUI do Desktop
+            achados.append(p)
     return achados
 
 

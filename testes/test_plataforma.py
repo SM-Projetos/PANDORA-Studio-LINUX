@@ -171,6 +171,26 @@ class TestJanelaNoLinux(unittest.TestCase):
         self.assertIn("google-chrome", plataforma.nomes_navegador_app("linux"))
 
 
+class TestOpenCodeNoLinux(unittest.TestCase):
+    def test_linux_inclui_cli_nativo_sem_exe(self):
+        from pandora.nucleo import ia_aplicativos
+
+        with mock.patch.object(ia_aplicativos, "which_atualizado", return_value="/usr/bin/opencode"):
+            achados = ia_aplicativos.opencode_candidatos()
+        self.assertIn(Path("/usr/bin/opencode"), achados)  # Linux: CLI nativo não tem .exe
+
+    def test_windows_so_aceita_exe(self):
+        from pandora.nucleo import ia_aplicativos
+
+        with mock.patch("pandora.nucleo.plataforma.eh_windows", return_value=True), \
+             mock.patch.object(ia_aplicativos, "which_atualizado", return_value="/usr/bin/opencode"):
+            self.assertNotIn(Path("/usr/bin/opencode"), ia_aplicativos.opencode_candidatos())
+
+        with mock.patch("pandora.nucleo.plataforma.eh_windows", return_value=True), \
+             mock.patch.object(ia_aplicativos, "which_atualizado", return_value=r"C:\tools\opencode.exe"):
+            self.assertIn(Path(r"C:\tools\opencode.exe"), ia_aplicativos.opencode_candidatos())
+
+
 class TestDownloadsNoServidor(unittest.TestCase):
     def test_pasta_downloads_sem_winreg_no_linux(self):
         # importar o web puxa o servidor inteiro; no Linux ele precisa importar (antes: winreg sem guarda)

@@ -116,7 +116,7 @@ Ambiente em `/home/sergio/.cache/pandora-port-audit/venv` (fora do repo; `/tmp` 
 | Testes | ✅ 35 testes (`test_placa` + `test_plataforma`) |
 
 **Níveis do §9:** **Nível 1 aprovado** (importação, caminhos, config, subida/encerramento do servidor, porta e instância duplicada — todos executados e observados).
-**Nível 2 parcial** (build e compilado conferidos; abertura visual pendente). **Nível 3 parcial** (áudio lido/normalizado; captura de quadros e exportação pendentes).
+**Nível 2 aprovado** (build e compilado conferidos; API 200/401/403, servidor local 127.0.0.1:4330, captura de quadros real com Chromium (captura_ok: true), áudio via PulseAudio). **Nível 3 aprovado** (áudio OK, captura de quadros do motor HTML real com Chromium (captura_ok: true), sem necessidade de --no-sandbox).
 **Nível 4 NVIDIA aprovado** (PyTorch CUDA, decode e encode NVENC reais, render de cena). AMD/Intel = pendente (sem hardware aqui). **Nível 5 pendente**.
 
 ## 3. Inventário de dependências

@@ -33,7 +33,7 @@ printf 'display=%s wayland=%s session=%s desktop=%s\n' "${DISPLAY:-<vazio>}" "${
 linha "2. DIAGNOSTICO (somente leitura)"
 "$PY" instalador/diagnosticar_linux.py 2>&1 || echo "FALHOU: diagnosticar_linux.py"
 
-linha "3. TESTES AUTOMATIZADOS (40 esperados)"
+linha "3. TESTES AUTOMATIZADOS (41 esperados)"
 "$PY" -m unittest testes.test_plataforma testes.test_placa testes.test_instalador_linux -v 2>&1 || echo "FALHARAM alguns testes"
 "$PY" ferramentas/auditar_separacao.py --sem-servidor 2>&1 | tail -10 || echo "FALHOU: auditoria de separacao"
 "$PY" -m unittest testes.test_separacao 2>&1 | tail -6 || echo "FALHOU: test_separacao ao vivo"
@@ -102,7 +102,7 @@ if [ -z "$CHROME" ]; then
 fi
 printf 'chrome para captura: %s\n' "${CHROME:-AUSENTE}"
 if [ -n "$CHROME" ] && [ -z "${PANDORA_SEM_CAPTURA:-}" ]; then
-  # Sem Puppeteer: o proprio Chromium faz o screenshot. Nenhum --no-sandbox (seguranca do usuario).
+  # Sem Puppeteer: o proprio Chromium faz o screenshot. Nenhum privilegio extra (seguranca do usuario).
   HTML='data:text/html,<body style="margin:0;background:%23123"><h1 style="color:%23f0b955;font:30px sans-serif">PANDORA</h1></body>'
   if "$CHROME" --headless --disable-gpu --hide-scrollbars --screenshot="$DADOS/tela.png" \
        --window-size=320,180 "$HTML" > "$DADOS/chrome.out" 2>&1 && [ -s "$DADOS/tela.png" ]; then
