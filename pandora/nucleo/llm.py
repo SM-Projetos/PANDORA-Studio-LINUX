@@ -168,6 +168,22 @@ PROVEDORES = {"openai": ("https://api.openai.com/v1", "openai_chave", "gpt-4.1")
               "local": (None, None, "qwen2.5:14b")}
 
 
+def base_do_provedor(prov: str, base: str | None = None) -> str:
+    """Endereço-base da API compatível com OpenAI, já com /v1 no provedor local. Em "local" aceita o que a pessoa
+    digitou (ex.: http://127.0.0.1:1234) e completa o /v1 que o Ollama e o LM Studio esperam; sem isso /models e
+    /chat/completions caem na raiz e o LM Studio responde "Unexpected endpoint" (com 0 modelos para o PANDORA)."""
+    if base is None and prov in PROVEDORES:
+        base = PROVEDORES[prov][0]
+    base = (base or cfg().get("local_llm_url") or "http://127.0.0.1:11434/v1").strip()
+    if prov == "local":
+        if not re.match(r"^https?://", base, re.I):
+            base = "http://" + base
+        base = base.rstrip("/")
+        if not base.endswith("/v1"):
+            base += "/v1"
+    return base.rstrip("/")
+
+
 def _provedor(modelo: str) -> tuple[str, str] | None:
     """'openai' / 'openai:gpt-4.1' → ('openai', 'gpt-4.1'); modelo do Claude Code → None."""
     prov, _, nome = modelo.partition(":")
@@ -187,17 +203,19 @@ def _extrair_json(txt: str) -> dict:
 def _perguntar_api(prov: str, nome: str, prompt: str, schema: dict, sistema: str | None, timeout: int) -> tuple[dict, dict]:
     import requests
     base, chave_cfg, _ = PROVEDORES[prov]
-    base = base or cfg().get("local_llm_url") or "http://127.0.0.1:11434/v1"
+    base = base_do_provedor(prov, base)
     chave = cfg().get(chave_cfg) if chave_cfg else cfg().get("local_llm_chave")
     if chave_cfg and not chave:
         raise ErroAusente(f"Sem chave de {prov} em Configurar APIs.")
     msgs = ([{"role": "system", "content": sistema}] if sistema else []) + [{"role": "user", "content":
             prompt + "\n\nResponda SOMENTE com um objeto JSON válido que siga este esquema (sem texto fora do JSON):\n"
             + json.dumps(schema, ensure_ascii=False)}]
+    corpo = {"model": nome, "messages": msgs}
+    if prov != "local":  # o LM Studio recusa "json_object" (HTTP 400); o pedido já manda responder só o JSON do esquema
+        corpo["response_format"] = {"type": "json_object"}
     try:
-        r = requests.post(base.rstrip("/") + "/chat/completions", timeout=timeout,
-                          headers={"Authorization": f"Bearer {chave}"} if chave else {},
-                          json={"model": nome, "messages": msgs, "response_format": {"type": "json_object"}})
+        r = requests.post(base + "/chat/completions", timeout=timeout,
+                          headers={"Authorization": f"Bearer {chave}"} if chave else {}, json=corpo)
     except requests.exceptions.Timeout:
         raise ErroTempo(f"{prov} não respondeu em {timeout} s")
     if not r.ok:

@@ -946,16 +946,31 @@ def _testar_servico(nome: str) -> dict:
             res = midia.bancos._wikimedia("lighthouse", 3, guardada=False)  # teste de conexão: a resposta guardada não vale
             return {"ok": bool(res), "msg": f"{len(res)} resultado(s) de teste"}
         if nome in ("openrouter", "local"):  # a chamada mais barata possível: lista de modelos do provedor
-            from ..llm import PROVEDORES
-            base = PROVEDORES[nome][0] or c.get("local_llm_url") or "http://127.0.0.1:11434/v1"
+            from ..llm import PROVEDORES, base_do_provedor
+            base = base_do_provedor(nome, PROVEDORES[nome][0])
             chave = c.get("openrouter_chave") if nome == "openrouter" else None
             if nome == "openrouter" and not chave:
                 return {"ok": False, "msg": "sem chave"}
             try:
-                r = requests.get(base.rstrip("/") + "/models", headers={"Authorization": f"Bearer {chave}"} if chave else {}, timeout=10)
+                r = requests.get(base + "/models", headers={"Authorization": f"Bearer {chave}"} if chave else {}, timeout=10)
             except requests.exceptions.ConnectionError:  # em português, sem o erro cru da biblioteca (achado T053)
                 return {"ok": False, "msg": "o Ollama/LM Studio não está aberto neste PC" if nome == "local" else "sem conexão com o OpenRouter"}
-            return {"ok": r.ok, "msg": f"respondeu ({len(r.json().get('data', []))} modelos)" if r.ok else f"recusou: HTTP {r.status_code}"}
+            if not r.ok:
+                return {"ok": False, "msg": f"recusou: HTTP {r.status_code}"}
+            try:
+                corpo = r.json()
+            except ValueError:
+                corpo = {}
+            modelos = corpo.get("data", []) if isinstance(corpo, dict) else []
+            if not modelos:
+                detalhe = corpo.get("error") if isinstance(corpo, dict) else None
+                return {"ok": False, "msg": "respondeu sem nenhum modelo" + (f": {str(detalhe)[:120]}" if detalhe else "")}
+            msg = f"respondeu ({len(modelos)} modelos)"
+            if nome == "local" and c.get("local_modelo"):
+                ids = [str(m.get("id") or "") for m in modelos if isinstance(m, dict)]
+                if c["local_modelo"] not in ids:
+                    msg += f"; {c['local_modelo']} não está na lista (escolha outro)"
+            return {"ok": True, "msg": msg}
         if nome in ("openai", "groq"):
             chave = c.get(f"{nome}_chave")
             if not chave:

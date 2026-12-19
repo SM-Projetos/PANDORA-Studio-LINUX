@@ -4,7 +4,7 @@ Documento de rastreamento exigido por `AGENTS-PORT-LINUX.md` (§4, passo 6).
 Regra: um nível de teste (§9 do guia) só é “aprovado” com execução observada.
 O que não foi executado fica **pendente**, nunca aprovado.
 
-- **Última atualização:** 2026-12-16 — Etapas 1-6, 9 (parcial) e 10 concluídas; Etapa 6 NVIDIA aprovada com GPU real. Matriz final em `docs/PORT-LINUX-MATRIZ.md`.
+- **Última atualização:** 2026-12-18 — Etapas 1-6, 9 (parcial) e 10 concluídas; integrações de IA no host (OpenCode nativo e LM Studio local) verificadas por rota real. Matriz final em `docs/PORT-LINUX-MATRIZ.md`.
 - **Versão auditada:** PANDORA Gratuito 1.1.2 (`VERSAO.txt`), branch `main`.
 - **Classificação usada (§4.5):** `Windows` = exclusivo do Windows · `Multi` = multiplataforma ·
   `Linux OK?` = dependência que pode ter suporte Linux, a confirmar · `Adaptar` = exige substituição/adaptação.
@@ -118,6 +118,19 @@ Ambiente em `/home/sergio/.cache/pandora-port-audit/venv` (fora do repo; `/tmp` 
 **Níveis do §9:** **Nível 1 aprovado** (importação, caminhos, config, subida/encerramento do servidor, porta e instância duplicada — todos executados e observados).
 **Nível 2 aprovado** (build e compilado conferidos; API 200/401/403, servidor local 127.0.0.1:4330, captura de quadros real com Chromium (captura_ok: true), áudio via PulseAudio). **Nível 3 aprovado** (áudio OK, captura de quadros do motor HTML real com Chromium (captura_ok: true), sem necessidade de --no-sandbox).
 **Nível 4 NVIDIA aprovado** (PyTorch CUDA, decode e encode NVENC reais, render de cena). AMD/Intel = pendente (sem hardware aqui). **Nível 5 pendente**.
+
+### Integrações de IA de texto no host Linux (2026-12-18)
+
+Testes executados no CachyOS com o servidor real em `127.0.0.1:4330`, usando a credencial local sem exibi-la.
+
+| Verificação | Resultado observado |
+|---|---|
+| OpenCode nativo | `/usr/bin/opencode` v2.6.4 encontrado por `ia_aplicativos`; `POST /api/inteligencia/confirmar {"funcao":"escrita"}` → `ok: true` (2,4 s, “OpenCode confirmado como Roteirista!”) |
+| LM Studio (AppImage, não Flatpak) | servidor em `127.0.0.1:1234`; correção do endereço-base para `/v1` em `llm.base_do_provedor` |
+| `POST /api/config/testar {"servico":"local"}` | `ok: true`, “respondeu (5 modelos)” |
+| `POST /api/inteligencia/confirmar {"funcao":"motion","modelo":"local"}` | `ok: true` (8,7 s, usando `prism-ml/bonsai-27b`); LM Studio recusava `response_format: json_object` (HTTP 400), removido só para o provedor local |
+| Escolha de IAs × modo “A IA conectada escreve” | bug corrigido em `config_tela._gravar_travado`: salvar IAs na tela Inteligência (ou “Usar outra IA e continuar”) limpa `modelo_roteiro/direcao/avaliacao = "agente"`, que antes tinha precedência sobre as listas `ia_*`; config atual foi limpa por `/api/ia-guia/modo {"escreve": false}` e a cadeia passou de `['agente']` para `['opencode','sonnet']` |
+| Testes automatizados | **52 testes OK** (`test_llm_local`, `test_config_modo_ia`, `test_plataforma`, `test_placa`, `test_instalador_linux`) |
 
 ## 3. Inventário de dependências
 

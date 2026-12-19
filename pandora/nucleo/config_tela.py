@@ -51,6 +51,9 @@ def salvar(d: dict) -> None:
 
 def _gravar_travado(d: dict, arq: Path, PRESETS: dict, gravar_json) -> None:
     atual = ler_json(arq, {}) or {}
+    # Escolher IAs na tela Inteligência (ou "Usar outra IA e continuar") desliga o modo "A IA conectada escreve":
+    # os campos antigos "agente" valem sobre as listas ia_* e, sem isso, a escolha salva era ignorada na produção.
+    escolheu_ias = (d.get("ia_preset") in PRESETS) or any(k.startswith("ia_") for k in d)
     for k, tipo in CONFIG_EDITAVEL.items():
         if k not in d:
             continue
@@ -77,6 +80,10 @@ def _gravar_travado(d: dict, arq: Path, PRESETS: dict, gravar_json) -> None:
             atual[k] = v
     if d.get("ia_preset") in PRESETS:  # predefinição da tela 29: grava a lista de cada função ("personalizado" = as listas enviadas)
         atual.update({f"ia_{a}": v for a, v in PRESETS[d["ia_preset"]].items()})
+    if escolheu_ias:
+        for a in ("modelo_roteiro", "modelo_direcao", "modelo_avaliacao"):
+            if atual.get(a) == "agente":
+                atual[a] = ""
     if d.get("remover_chave") in CHAVES:
         atual[d["remover_chave"]] = ""
     gravar_json(arq, atual)
